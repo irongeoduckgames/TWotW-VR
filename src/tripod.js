@@ -272,7 +272,7 @@ export class Tripod {
     this.lookYaw = 0; this.lookPitch = 0; this.time = 0;
 
     // Searchlight from the central eye
-    const spot = new THREE.SpotLight(0xdfeaff, 9000, 190, .34, .6, 1.7);
+    const spot = this.spot = new THREE.SpotLight(0xdfeaff, 9000, 190, .34, .6, 1.7);
     spot.position.set(0, 5.75, 8.2); spot.target.position.set(0, -22, 62); this.head.add(spot, spot.target);
 
     const sleeve = merged(sleeveGeometry(), m.leg).geometry;

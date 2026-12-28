@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildWorld, heightAt, LIMIT } from './world.js';
 import { Locomotion } from './locomotion.js';
 import { Tripod } from './tripod.js';
+import { setupVR } from './vr.js';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
 const $ = id => document.getElementById(id);
@@ -61,6 +62,11 @@ $('crouch').addEventListener('click', e => { setCrouch(!view.crouch); e.currentT
 $('run').addEventListener('click', e => { setRun(!view.run); e.currentTarget.blur(); });
 $('reset').addEventListener('click', e => { reset(); e.currentTarget.blur(); });
 
+const vr = setupVR({
+  renderer, scene, camera, spot: tripod.spot, button: $('vr'),
+  onToggleCrouch: () => setCrouch(!view.crouch), onReset: reset, onStart: () => { keys.clear(); stick.set(0, 0); },
+});
+
 // Drag to look, two fingers or wheel to zoom
 const canvas = renderer.domElement, touches = new Map(); let pinch = 0;
 const zoom = k => { view.dist = clamp(view.dist * k, 28, 190); };
@@ -96,29 +102,35 @@ const on = (...c) => c.some(k => keys.has(k)) ? 1 : 0;
 function step(dt) {
   if (on('KeyQ')) view.yaw += 1.4 * dt;
   if (on('KeyE')) view.yaw -= 1.4 * dt;
-  let f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') + stick.y, s = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + stick.x;
-  const sn = Math.sin(view.yaw), cs = Math.cos(view.yaw);
+  let f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') + stick.y + vr.move.y, s = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + stick.x + vr.move.x;
+  const heading = vr.active ? vr.heading : view.yaw, sn = Math.sin(heading), cs = Math.cos(heading);
   move.set(sn * f - cs * s, 0, cs * f + sn * s); if (move.length() > 1) move.normalize();
-  loco.update(dt, move, view.run || on('ShiftLeft', 'ShiftRight') === 1, view.crouch);
-  const rel = Math.atan2(Math.sin(view.yaw - loco.yaw), Math.cos(view.yaw - loco.yaw));
-  tripod.update(dt, loco, Math.abs(rel) > 2.2 ? 0 : rel, view.pitch * .4);
+  loco.update(dt, move, view.run || vr.run || on('ShiftLeft', 'ShiftRight') === 1, view.crouch);
+}
+
+// Bend the model to match the simulation; once per drawn frame is enough
+function pose(dt) {
+  const look = (vr.active ? vr.heading : view.yaw) - loco.yaw, rel = Math.atan2(Math.sin(look), Math.cos(look));
+  tripod.update(dt, loco, Math.abs(rel) > 2.2 ? 0 : rel, (vr.active ? vr.pitch : view.pitch) * .4);
 }
 
 function placeCamera(dt) {
-  camY = damp(camY, loco.pos.y, 3, dt); shakeT += dt;
+  camY = damp(camY, loco.pos.y, vr.active ? 1.2 : 3, dt); shakeT += dt;
   // Aim below the head when standing, so the legs are in frame
   focus.set(loco.pos.x, camY - lerp(21, 6, loco.crouch), loco.pos.z);
-  const d = view.dist * lerp(1, .82, loco.crouch), tilt = view.pitch + .16 * loco.crouch, c = Math.cos(tilt);
+  const d = view.dist * lerp(1, .82, loco.crouch), tilt = vr.active ? .1 + .16 * loco.crouch : view.pitch + .16 * loco.crouch, c = Math.cos(tilt);
   eye.set(-Math.sin(view.yaw) * c, Math.sin(tilt), -Math.cos(view.yaw) * c).multiplyScalar(d).add(focus);
   eye.y = Math.max(eye.y, heightAt(eye.x, eye.z) + 2.5);
-  camera.position.copy(eye); camera.lookAt(focus);
-  if (!calm.matches) camera.position.y += Math.sin(shakeT * 38) * loco.impact * .16;
+  if (vr.active) vr.place(eye, view.yaw); // the headset does the looking, and there is no shake
+  else { camera.position.copy(eye); camera.lookAt(focus); }
+  if (!vr.active && !calm.matches) camera.position.y += Math.sin(shakeT * 38) * loco.impact * .16;
   sun.target.position.set(loco.pos.x, loco.pos.y - 26, loco.pos.z); sun.position.copy(sun.target.position).addScaledVector(SUN, 200);
-  sky.position.copy(camera.position);
+  sky.position.copy(eye);
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 function resize() {
+  if (renderer.xr.isPresenting) return;
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h); camera.aspect = w / h;
   camera.fov = w < h ? 68 : 50; camera.updateProjectionMatrix();
@@ -126,13 +138,15 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 let last = performance.now();
-step(1 / 60); placeCamera(1);
+step(1 / 60); pose(1 / 60); placeCamera(1);
 $('loading').remove();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(.1, (now - last) / 1000); last = now;
+  vr.poll(dt, view);
   const n = Math.max(1, Math.ceil(dt / (1 / 45)));
   for (let i = 0; i < n; i++) step(dt / n);
+  pose(dt);
   placeCamera(dt);
   renderer.render(scene, camera);
 });
-window.game = { loco, view, step, placeCamera, renderer, scene, camera, tripod }; // handy in the browser console
+window.game = { loco, view, step, pose, vr, placeCamera, renderer, scene, camera, tripod }; // handy in the browser console

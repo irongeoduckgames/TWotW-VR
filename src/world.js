@@ -59,7 +59,7 @@ function gridTexture(base, line, faint) {
 
 export function buildWorld(scene) {
   // Ground. The fine square is 5 m, the bold square 25 m.
-  const size = 1600, seg = 260;
+  const size = 1600, seg = 200;
   const geo = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2);
   const p = geo.attributes.position, uv = geo.attributes.uv;
   for (let i = 0; i < p.count; i++) {
