@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tripod walker</title>
-<meta name="claude:search" content="A 3D third-person sandbox where you control a giant three-legged alien war machine in the style of War of the Worlds. Walk, run and crouch around a blank grid map with ramps, stairs, blocks and hills. The legs step procedurally onto whatever is underfoot. A blue-lit probe on a long tentacle can be flown in first person to grab people, crates and cars. Works with keyboard and mouse, touch, or a VR headset.">
+<meta name="claude:search" content="A 3D third-person sandbox where you control a giant three-legged alien war machine in the style of War of the Worlds. Walk, run and crouch around a blank grid map with ramps, stairs, blocks and hills. The legs step procedurally onto whatever is underfoot. Heat rays burn people, crates and cars. A blue-lit probe on a long tentacle can be flown in first person to grab people, crates and cars. Works with keyboard and mouse, touch, or a VR headset.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root { color-scheme: dark; }
@@ -23,7 +23,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #stick i { width: 52px; height: 52px; border-radius: 50%; background: #f4f1eacc; pointer-events: none; }
 #probekeys, .fly, .probing #keys, .probing .walk, .probing #credit { display: none; }
 .probing #probekeys { display: grid; } .probing .fly { display: inline-block; }
-#grab, #up, #down { touch-action: none; }
+#grab, #up, #down, #fire { touch-action: none; }
 @media (hover: none) and (pointer: coarse) { #stick { display: grid; } .keys { display: none !important; } #reset { position: fixed; top: 16px; right: 16px; } #credit { display: none; } #buttons { max-width: calc(100vw - 180px); } }
 #credit { position: fixed; left: 16px; bottom: 16px; margin: 0; font-size: 13px; color: #26241f; pointer-events: none; }
 </style>
@@ -36,6 +36,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   <dt>W A S D</dt><dd>Walk</dd>
   <dt>Shift</dt><dd>Run</dd>
   <dt>C or Space</dt><dd>Crouch / stand</dd>
+  <dt>G or right click</dt><dd>Heat rays, at the mouse</dd>
   <dt>F</dt><dd>Launch probe</dd>
   <dt>Drag, Q / E</dt><dd>Look around</dd>
   <dt>Scroll</dt><dd>Zoom</dd>
@@ -54,6 +55,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 <div id="buttons">
   <button id="vr" type="button" hidden>Enter VR</button>
   <button id="reset" class="walk" type="button">Reset</button>
+  <button id="fire" class="walk" type="button">Hold to fire</button>
   <button id="launch" class="walk" type="button">Probe</button>
   <button id="run" class="walk" type="button" aria-pressed="false">Run</button>
   <button id="crouch" class="walk" type="button" aria-pressed="false">Crouch</button>

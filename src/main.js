@@ -6,6 +6,7 @@ import { setupVR } from './vr.js';
 import { Probe } from './probe.js';
 import { Props } from './props.js';
 import { Mirror } from './mirror.js';
+import { HeatRay } from './heatray.js';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
 const $ = id => document.getElementById(id);
@@ -43,7 +44,7 @@ scene.add(sun, sun.target);
 buildWorld(scene);
 const loco = new Locomotion(heightAt, LIMIT);
 const tripod = new Tripod(scene, heightAt);
-const props = new Props(scene, heightAt), probe = new Probe(scene, heightAt, props), mirror = new Mirror(scene);
+const props = new Props(scene, heightAt), probe = new Probe(scene, heightAt, props), mirror = new Mirror(scene), heat = new HeatRay(scene, heightAt, props, tripod);
 // Searchlight strength depends on how large the world is drawn, see vr.js
 const spots = [tripod.spot, probe.beam], EYE_LIGHT = tripod.spot.intensity;
 
@@ -67,7 +68,7 @@ const HIGH = .55;
 const view = { yaw: .45, pitch: HIGH, dist: 98, look: 0, run: false, crouch: false };
 const setCrouch = v => { view.crouch = v; $('crouch').setAttribute('aria-pressed', v); };
 const setRun = v => { view.run = v; $('run').setAttribute('aria-pressed', v); };
-const reset = () => { if (probe.active) return; loco.reset(); props.reset(); setCrouch(false); setRun(false); Object.assign(view, { yaw: .45, pitch: HIGH, dist: 98 }); };
+const reset = () => { if (probe.active) return; loco.reset(); props.reset(); heat.clear(); setCrouch(false); setRun(false); Object.assign(view, { yaw: .45, pitch: HIGH, dist: 98 }); };
 
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -87,7 +88,7 @@ $('reset').addEventListener('click', e => { reset(); e.currentTarget.blur(); });
 for (const id of ['launch', 'return']) $(id).addEventListener('click', e => { pressF(); e.currentTarget.blur(); });
 $('lights').addEventListener('click', e => { toggleLights(); e.currentTarget.blur(); });
 // These buttons act while held, like the keys they stand for
-for (const [id, code] of [['up', 'Space'], ['down', 'KeyC'], ['grab', 'KeyG']]) {
+for (const [id, code] of [['up', 'Space'], ['down', 'KeyC'], ['grab', 'KeyG'], ['fire', 'KeyG']]) {
   $(id).addEventListener('pointerdown', e => { $(id).setPointerCapture(e.pointerId); keys.add(code); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) $(id).addEventListener(n, () => keys.delete(code));
 }
@@ -98,10 +99,22 @@ const vr = setupVR({
   onStart: () => { keys.clear(); stick.set(0, 0); },
 });
 
+// The heat rays go where the mouse points; on touch screens, ahead of the tripod
+const cursor = new THREE.Vector2(0, .12), caster = new THREE.Raycaster(); let rightDown = false;
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') cursor.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); });
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+renderer.domElement.addEventListener('pointerdown', e => { if (e.button === 2) rightDown = true; });
+for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, e => { if (n !== 'pointerup' || e.button === 2) rightDown = false; });
+function takeAim() {
+  if (probe.active) return;
+  if (vr.active) return heat.setAim(vr.aimFrom, vr.aimDir, loco);
+  caster.setFromCamera(cursor, camera); heat.setAim(caster.ray.origin, caster.ray.direction, loco);
+}
+
 // Drag to look, two fingers or wheel to zoom
 const canvas = renderer.domElement, touches = new Map(); let pinch = 0;
 const zoom = k => { view.dist = clamp(view.dist * k, 28, 190); };
-canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
+canvas.addEventListener('pointerdown', e => { if (e.button === 2) return; canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
 canvas.addEventListener('pointermove', e => {
   const t = touches.get(e.pointerId); if (!t) return;
   const dx = e.clientX - t[0], dy = e.clientY - t[1]; touches.set(e.pointerId, [e.clientX, e.clientY]);
@@ -145,17 +158,20 @@ function step(dt) {
     if (probe.grab(dt, on('KeyG') === 1 || vr.grab)) vr.buzz(.7, 90);
     move.set(0, 0, 0); // the tripod stands still meanwhile
   } else probe.cover = damp(probe.cover, 0, 4, dt);
+  const both = !flying && (on('KeyG') === 1 || rightDown), firing = [both || vr.fire[0], both || vr.fire[1]];
+  heat.update(dt, firing, !probe.active);
+  if (!flying) firing.forEach((f, i) => { if (f) { loco.impact = Math.max(loco.impact, .25); vr.buzz(.35, 30, i ? 'right' : 'left'); } });
   props.update(dt, feet, probe.state === 'flying' ? probe.pos : null);
   loco.update(dt, move, view.run || vr.run || on('ShiftLeft', 'ShiftRight') === 1, view.crouch);
 }
 
 // Bend the model to match the simulation; once per drawn frame is enough
 function pose(dt) {
-  // In VR the right controller points the head; otherwise it follows the camera. It watches the probe.
-  let yaw = vr.active ? vr.aimYaw : view.yaw, pitch = vr.active ? vr.aimPitch - .2 : (view.pitch - HIGH) * .4;
-  if (probe.active) { yaw = Math.atan2(probe.pos.x - loco.hub.x, probe.pos.z - loco.hub.z); pitch = .15; }
-  const look = yaw - loco.yaw, rel = Math.atan2(Math.sin(look), Math.cos(look));
-  tripod.update(dt, loco, !vr.active && Math.abs(rel) > 2.2 ? 0 : rel, pitch);
+  // The head looks at the aiming spot, so its searchlight lands there. While the probe is out it watches that.
+  let yaw = heat.yaw ?? 0, pitch = (heat.down ?? .5) - .476; // the lamp already points .476 down
+  if (probe.active) { const r = Math.atan2(probe.pos.x - loco.hub.x, probe.pos.z - loco.hub.z) - loco.yaw; yaw = Math.atan2(Math.sin(r), Math.cos(r)); pitch = .15; }
+  tripod.update(dt, loco, yaw, pitch);
+  heat.pose(!probe.active);
 }
 
 const lookDir = new THREE.Vector3(), headAt = new THREE.Vector3();
@@ -199,7 +215,7 @@ step(1 / 60); pose(1 / 60); placeCamera(1);
 $('loading').remove();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(.1, (now - last) / 1000); last = now;
-  vr.poll(dt, view);
+  vr.poll(dt, view); takeAim();
   const n = Math.max(1, Math.ceil(dt / (1 / 45)));
   for (let i = 0; i < n; i++) step(dt / n);
   pose(dt);
@@ -213,4 +229,4 @@ function draw(dt) {
   mirror.update(renderer, scene, camera, !vr.active || probe.active, on => probe.dress(on));
   renderer.render(scene, camera);
 }
-window.game = { probe, props, mirror, draw, press: { pressF, toggleLights }, loco, view, step, pose, vr, placeCamera, renderer, scene, camera, tripod }; // handy in the browser console
+window.game = { heat, takeAim, cursor, probe, props, mirror, draw, press: { pressF, toggleLights }, loco, view, step, pose, vr, placeCamera, renderer, scene, camera, tripod }; // handy in the browser console

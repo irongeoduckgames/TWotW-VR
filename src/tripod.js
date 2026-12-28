@@ -215,6 +215,22 @@ export class Tripod {
     });
   }
 
+  // Swing the heat-ray arms from their idle sway towards a point in the world
+  aimArms(target, amount) {
+    this.root.updateMatrixWorld(true);
+    const p = this.head.worldToLocal(target.clone());
+    this.head.userData.arms.forEach((a, i) => {
+      const x = p.x - a.position.x, y = p.y - a.position.y, z = p.z - a.position.z;
+      a.rotation.order = 'YXZ';
+      a.rotation.y = lerp(a.rotation.y, clamp(Math.atan2(x, Math.max(z, .01)), -.9, .9), amount);
+      a.rotation.x = lerp(a.rotation.x, clamp(-Math.atan2(y, Math.hypot(x, z)), -.4, 1), amount);
+      a.updateMatrixWorld(true);
+    });
+  }
+
+  // World position of an arm's tip: 0 is the player's left, 1 the right
+  muzzle(i, out) { return this.head.userData.arms[i].localToWorld(out.set(0, -1.3, 10.5)); }
+
   update(dt, loco, lookYaw, lookPitch) {
     this.time += dt; const T = this.time;
     this.root.position.copy(loco.hub); this.root.quaternion.copy(loco.quat);

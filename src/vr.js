@@ -9,7 +9,7 @@ const DEAD = .18, TURN = 1.5; // turning speed in radians per second
 
 export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, onStart }) {
   const xr = renderer.xr, rig = new THREE.Group();
-  const vr = { active: false, rig, move: new THREE.Vector2(), lift: 0, run: false, grab: false, heading: 0, pitch: 0, aimYaw: 0, aimPitch: 0,
+  const vr = { active: false, rig, move: new THREE.Vector2(), lift: 0, run: false, grab: false, fire: [false, false], heading: 0, pitch: 0, aimFrom: new THREE.Vector3(), aimDir: new THREE.Vector3(0, 0, 1),
     poll, place, setMode, buzz, lightScale: 1 };
   scene.add(rig);
   xr.enabled = true;
@@ -18,7 +18,7 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   // Hand-held controllers, with a card of controls above the left one
   const head = new THREE.Vector3();
   const mat = new THREE.MeshStandardMaterial({ color: 0x2b2a28, roughness: .5 });
-  const card = controlsCard(); let cardHand = null, aimHand = null, probing = false;
+  const card = controlsCard(); let cardHand = null, aimHand = null, probing = false, latched = false;
   for (let i = 0; i < 2; i++) {
     const grip = xr.getControllerGrip(i), body = new THREE.Mesh(new THREE.CapsuleGeometry(.014, .07, 4, 10).rotateX(Math.PI / 2 - .5), mat);
     grip.visible = false; grip.add(body); rig.add(grip);
@@ -63,6 +63,7 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   // Life size for the probe, model size for the tripod. Distances reach the shaders divided by
   // the scale, so fog and searchlights must match it.
   function setMode(probe) {
+    latched = true; // a trigger still held from before must be let go first
     probing = probe; card.userData.draw(probe);
     if (!vr.active) return;
     const k = probe ? 1 : SCALE;
@@ -88,27 +89,30 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   const dead = v => Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD);
   const dir = new THREE.Vector3();
 
-  function buzz(strength, ms) {
-    for (const src of session?.inputSources ?? []) src.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms);
+  // hand: 'left' or 'right', or nothing for both
+  function buzz(strength, ms, hand) {
+    for (const src of session?.inputSources ?? []) if (!hand || src.handedness === hand) src.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms);
   }
 
   // Read the controllers once per frame. view is the shared camera state from main.js.
   function poll(dt, view) {
     if (!session) return;
-    vr.move.set(0, 0); vr.lift = 0; vr.run = vr.grab = false;
+    vr.move.set(0, 0); vr.lift = 0; vr.run = vr.grab = false; vr.fire = [false, false]; let pulled = false;
     for (const k of ['launch', 'ax', 'by']) buttons[k] = false;
     for (const src of session.inputSources) {
       const pad = src.gamepad; if (!pad) continue;
       const x = dead(pad.axes[2] ?? pad.axes[0] ?? 0), y = dead(pad.axes[3] ?? pad.axes[1] ?? 0), down = i => !!pad.buttons[i]?.pressed;
-      buttons.ax ||= down(4); buttons.by ||= down(5);
-      if (src.handedness === 'left') { vr.move.set(x, -y); vr.run = down(3); vr.grab = down(0); }
+      buttons.ax ||= down(4); buttons.by ||= down(5); pulled ||= down(0);
+      if (!probing) { buttons.launch ||= down(1); vr.fire[src.handedness === 'left' ? 0 : 1] ||= down(0) && !latched; }
+      if (src.handedness === 'left') { vr.move.set(x, -y); vr.run = down(3); vr.grab = probing && down(0) && !latched; }
       else {
-        buttons.launch ||= down(0);
+        if (probing) buttons.launch ||= down(0) && !latched; // brings the probe back
         view.yaw -= x * TURN * dt;
         if (probing) vr.lift = -y;
         else if (Math.abs(y) > Math.abs(x)) view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(y * dt), 45, 190);
       }
     }
+    if (!pulled) latched = false;
     for (const k in buttons) if (buttons[k] && !held[k]) onPress(k);
     held = { ...buttons };
     // Float the card above the left hand, facing the player (controllers are held at all angles)
@@ -117,9 +121,9 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
     // Where the player is looking: walking is relative to this
     camera.getWorldDirection(dir);
     vr.heading = Math.atan2(dir.x, dir.z); vr.pitch = -Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
-    // Where the right controller points: the tripod's head follows it
+    // Where the right controller points: the tripod's head and heat rays follow it
     if (aimHand?.visible) aimHand.getWorldDirection(dir).negate();
-    vr.aimYaw = Math.atan2(dir.x, dir.z); vr.aimPitch = -Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+    vr.aimDir.copy(dir); (aimHand?.visible ? aimHand : camera).getWorldPosition(vr.aimFrom);
   }
 
   // Put the player's starting head position at the camera spot, always level
@@ -134,13 +138,13 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
 function controlsCard() {
   const c = document.createElement('canvas'); c.width = 640; c.height = 400;
   const g = c.getContext('2d');
-  const TRIPOD = [['Left stick', 'Walk'], ['Hold it in', 'Run'], ['Right stick', 'Turn, zoom'], ['Right hand', 'Aim the head'], ['Right trigger', 'Launch probe'], ['A or X', 'Crouch'], ['B or Y', 'Reset']];
+  const TRIPOD = [['Left stick', 'Walk'], ['Hold it in', 'Run'], ['Right stick', 'Turn, zoom'], ['Right hand', 'Aim'], ['Triggers', 'Heat rays'], ['Grip', 'Launch probe'], ['A or X', 'Crouch'], ['B or Y', 'Reset']];
   const PROBE = [['Left stick', 'Fly'], ['Right stick', 'Turn, up / down'], ['Left trigger', 'Hold to grab'], ['Right trigger', 'Return'], ['A or X', 'Lights']];
   const draw = probe => {
     g.fillStyle = '#211f1c'; g.fillRect(0, 0, 640, 400); g.fillStyle = '#f4f1ea';
     (probe ? PROBE : TRIPOD).forEach(([a, b], i) => {
-      g.font = '600 32px system-ui, sans-serif'; g.fillText(a, 36, 58 + i * 50);
-      g.font = '32px system-ui, sans-serif'; g.fillText(b, 300, 58 + i * 50);
+      g.font = '600 32px system-ui, sans-serif'; g.fillText(a, 36, 52 + i * 45);
+      g.font = '32px system-ui, sans-serif'; g.fillText(b, 300, 52 + i * 45);
     });
     t.needsUpdate = true;
   };

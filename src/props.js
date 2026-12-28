@@ -65,6 +65,7 @@ export class Props {
       this.torso.setColorAt(i, col.set(coat)); this.skull.setColorAt(i, col.set(skins[i % skins.length]));
       for (let k = 0; k < 4; k++) this.limbs.setColorAt(i * 4 + k, col.set(k < 2 ? coat : 0x2c2e33));
     }
+    this.charred = new THREE.MeshStandardMaterial({ color: 0x17140f, roughness: 1 }); this.paint = mat;
     this.start = this.bodies.map(b => [b.pos.clone(), b.quat.clone()]);
     this.m = new THREE.Matrix4(); this.l = new THREE.Matrix4(); this.e = new THREE.Euler(); this.q = new THREE.Quaternion();
     this.update(1 / 60, [], null);
@@ -75,13 +76,14 @@ export class Props {
   }
 
   reset() {
-    this.bodies.forEach((b, i) => { b.pos.copy(this.start[i][0]); b.quat.copy(this.start[i][1]); b.vel.set(0, 0, 0); b.spin.set(0, 0, 0); b.awake = b.held = false; if (b.state) b.state = 'walk'; });
+    this.bodies.forEach((b, i) => { b.pos.copy(this.start[i][0]); b.quat.copy(this.start[i][1]); b.vel.set(0, 0, 0); b.spin.set(0, 0, 0); b.awake = b.held = false; this.restore(b); if (b.state) b.state = 'walk'; });
   }
 
   // Closest thing in front of the probe
   find(from, dir, reach) {
     let best = null, score = Infinity; const d = V();
     for (const b of this.bodies) {
+      if (b.gone) continue;
       d.subVectors(b.pos, from); const len = d.length(); if (len - b.r > reach) continue;
       const off = Math.acos(clamp(d.dot(dir) / (len || 1), -1, 1)) - Math.atan(b.r / Math.max(len, .1));
       if (off > .42) continue;
@@ -89,6 +91,31 @@ export class Props {
     }
     return best;
   }
+
+  // Everything within a beam from a to b
+  along(a, b, wide) {
+    const d = V().subVectors(b, a), len = d.lengthSq() || 1, p = V();
+    return this.bodies.filter(o => !o.gone && !o.held && p.copy(a).addScaledVector(d, clamp(V().subVectors(o.pos, a).dot(d) / len, 0, 1)).distanceTo(o.pos) < wide + o.r * .8);
+  }
+
+  // People turn to ash and wooden or oily things burst. Cars burn out and get thrown about.
+  burn(b, dir) {
+    if (b.kind === 'person') { b.gone = true; b.timer = 9; return 'ash'; }
+    if (b.r > 1.2) {
+      if (b.cool > 0) return ''; b.cool = .9; b.mesh.material = this.charred; b.awake = true;
+      b.vel.set(dir.x * 5, 8, dir.z * 5); b.spin.set(1.5 + Math.random() * 2, Math.random() * 2, 1.5); this.shove(b, 7); return 'blast';
+    }
+    b.gone = true; b.mesh.visible = false; this.shove(b, 5); return 'blast';
+  }
+
+  shove(from, reach) {
+    for (const b of this.bodies) {
+      const d = V().subVectors(b.pos, from.pos), l = d.length(); if (b === from || b.gone || b.held || l > reach) continue;
+      const k = 9 * (1 - l / reach) + 2; b.awake = true; b.vel.set(d.x / (l || 1) * k, k * .8, d.z / (l || 1) * k); b.spin.set(d.z, 0, -d.x).multiplyScalar(.6); if (b.state) b.state = 'fall';
+    }
+  }
+
+  restore(b) { b.gone = false; b.cool = 0; if (b.mesh) { b.mesh.visible = true; b.mesh.material = this.paint; } }
 
   // Nothing solid in between
   clear(a, b) {
@@ -103,6 +130,12 @@ export class Props {
 
   update(dt, feet, probe) {
     for (const b of this.bodies) {
+      if (b.cool > 0) b.cool -= dt;
+      if (b.gone) {
+        // Somebody new turns up after a while; destroyed objects stay gone until a reset
+        if (b.kind === 'person' && (b.timer -= dt) <= 0) { this.restore(b); b.pos.copy(b.home).setY(this.h(b.home.x, b.home.z) + .9); b.vel.set(0, 0, 0); b.awake = false; b.state = 'walk'; b.timer = 0; b.quat.identity(); }
+        else continue;
+      }
       // A landing or swinging foot knocks things aside
       if (!b.held) for (const f of feet) {
         const dx = b.pos.x - f.x, dz = b.pos.z - f.z, d = Math.hypot(dx, dz);
@@ -159,12 +192,12 @@ export class Props {
   }
 
   draw(dt) {
-    const { m, l, e, q } = this, one = V(1, 1, 1), o = V();
+    const { m, l, e, q } = this, one = V(1, 1, 1), none = V(0, 0, 0), o = V();
     for (const b of this.bodies) {
       if (b.mesh) { b.mesh.position.copy(b.pos); b.mesh.quaternion.copy(b.quat); continue; }
       const i = b.i, panic = b.held || b.state === 'fall'; if (panic) b.stride += dt * 13;
       const run = clamp(b.speed / 4.2, 0, 1), s = Math.sin(b.stride), amp = b.state === 'down' ? .1 : .25 * Math.min(1, b.speed) + .55 * run;
-      m.compose(b.pos, b.quat, one);
+      m.compose(b.pos, b.quat, b.gone ? none : one);
       this.torso.setMatrixAt(i, l.makeTranslation(0, .28, 0).premultiply(m));
       this.skull.setMatrixAt(i, l.makeTranslation(0, .74, .02).premultiply(m));
       [[-.27, .53, -1], [.27, .53, 1], [-.1, -.1, 1], [.1, -.1, -1]].forEach(([x, y, k], n) => {

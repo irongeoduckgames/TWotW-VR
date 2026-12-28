@@ -17,6 +17,7 @@ python3 -m http.server
 | W A S D / arrows | Walk, relative to the camera |
 | Shift | Run |
 | C or Space | Crouch / stand |
+| G or right mouse button | Fire the heat rays at the mouse |
 | F | Launch the probe |
 | Drag, Q / E | Look around |
 | Scroll / pinch | Zoom |
@@ -45,8 +46,9 @@ Open the game in a headset's browser (or in Chrome on a PC with a headset connec
 | Left stick | Walk, towards where you look |
 | Left stick held in | Run |
 | Right stick | Smooth turn, zoom |
-| Right hand | Aim the tripod's head |
-| Right trigger | Launch the probe |
+| Right hand | Aim the tripod's head and heat rays |
+| Triggers | Fire the left and right heat ray |
+| Grip | Launch the probe |
 | A or X | Crouch / stand |
 | B or Y | Reset |
 
@@ -67,6 +69,7 @@ Browsers only allow VR on `https://` pages or `localhost`, so a standalone heads
 - `src/tripod.js`: the tripod model, built from code.
 - `src/shell-profile.js`: head shell proportions, measured from the reference.
 - `src/probe.js`: the probe model, flying, grabbing and the blue static. Speeds and ranges are in `PROBE` at the top.
+- `src/heatray.js`: the heat rays, sparks and scorch marks.
 - `src/props.js`: people and objects to grab.
 - `src/mirror.js`: the mirror.
 - `src/shapes.js`: shared model-building helpers.
