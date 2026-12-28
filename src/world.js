@@ -24,6 +24,9 @@ box(-110, 110, 44, 40, 12);
 [[70, 10, 14, 14, 3, .2], [92, 34, 18, 12, 6, .5], [66, 48, 12, 16, 4.5, -.3], [104, 2, 16, 20, 8, .1], [122, 40, 22, 18, 11, -.25],
  [88, -26, 20, 14, 5, .7], [118, -34, 14, 14, 9, 0], [146, 8, 18, 26, 6, .35], [60, -20, 9, 9, 2, .9], [150, 62, 26, 20, 14, .1]]
   .forEach(b => box(...b));
+// The mirror stands on this block, facing where the probe starts
+export const MIRROR = { x: 14, z: 43, w: 11, h: 7, d: 1.6, rot: Math.atan2(-14, -19) };
+box(MIRROR.x, MIRROR.z, MIRROR.w, MIRROR.d, MIRROR.h, MIRROR.rot);
 // Low walls behind
 [0, 1, 2, 3].forEach(i => box(-20, -80 - i * 32, 90, 5, 2.5 + i * 2.5, .06 * i));
 

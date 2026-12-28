@@ -3,6 +3,9 @@ import { buildWorld, heightAt, LIMIT } from './world.js';
 import { Locomotion } from './locomotion.js';
 import { Tripod } from './tripod.js';
 import { setupVR } from './vr.js';
+import { Probe } from './probe.js';
+import { Props } from './props.js';
+import { Mirror } from './mirror.js';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
 const $ = id => document.getElementById(id);
@@ -40,21 +43,38 @@ scene.add(sun, sun.target);
 buildWorld(scene);
 const loco = new Locomotion(heightAt, LIMIT);
 const tripod = new Tripod(scene, heightAt);
+const props = new Props(scene, heightAt), probe = new Probe(scene, heightAt, props), mirror = new Mirror(scene);
+// Searchlight strength depends on how large the world is drawn, see vr.js
+const spots = [tripod.spot, probe.beam], EYE_LIGHT = tripod.spot.intensity;
+
+// ---------- probe ----------
+const PROBE_FOV = 68;
+function setProbeMode(on) {
+  document.body.classList.toggle('probing', on); vr.setMode(on); keys.clear(); stick.set(0, 0);
+  // Tighter shadows close to the ground
+  const c = sun.shadow.camera, s = on ? 42 : 85; c.left = c.bottom = -s; c.right = c.top = s; c.updateProjectionMatrix();
+  resize();
+}
+function launchProbe() { if (probe.active) return; probe.launch(loco); view.look = 0; setProbeMode(true); vr.buzz(.6, 120); }
+const pressF = () => { if (probe.state === 'flying') probe.goBack(); else launchProbe(); };
+const toggleLights = () => { if (probe.state !== 'flying') return; probe.setLights(!probe.lights); $('lights').setAttribute('aria-pressed', probe.lights); };
 
 // ---------- input ----------
 const keys = new Set(), stick = new THREE.Vector2();
 // How far above the tripod the camera sits, in radians: 0 is level, 1.57 is straight overhead
 const HIGH = .55;
 // The camera starts behind the tripod, a little to one side
-const view = { yaw: .45, pitch: HIGH, dist: 98, run: false, crouch: false };
+const view = { yaw: .45, pitch: HIGH, dist: 98, look: 0, run: false, crouch: false };
 const setCrouch = v => { view.crouch = v; $('crouch').setAttribute('aria-pressed', v); };
 const setRun = v => { view.run = v; $('run').setAttribute('aria-pressed', v); };
-const reset = () => { loco.reset(); setCrouch(false); setRun(false); Object.assign(view, { yaw: .45, pitch: HIGH, dist: 98 }); };
+const reset = () => { if (probe.active) return; loco.reset(); props.reset(); setCrouch(false); setRun(false); Object.assign(view, { yaw: .45, pitch: HIGH, dist: 98 }); };
 
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
-  if (!e.repeat && (e.code === 'KeyC' || e.code === 'Space')) setCrouch(!view.crouch);
+  if (!e.repeat && !probe.active && (e.code === 'KeyC' || e.code === 'Space')) setCrouch(!view.crouch);
+  if (!e.repeat && e.code === 'KeyF') { pressF(); return; }
+  if (!e.repeat && e.code === 'KeyL') toggleLights();
   if (!e.repeat && e.code === 'KeyR') reset();
   keys.add(e.code);
 });
@@ -64,9 +84,18 @@ $('crouch').addEventListener('click', e => { setCrouch(!view.crouch); e.currentT
 $('run').addEventListener('click', e => { setRun(!view.run); e.currentTarget.blur(); });
 $('reset').addEventListener('click', e => { reset(); e.currentTarget.blur(); });
 
+for (const id of ['launch', 'return']) $(id).addEventListener('click', e => { pressF(); e.currentTarget.blur(); });
+$('lights').addEventListener('click', e => { toggleLights(); e.currentTarget.blur(); });
+// These buttons act while held, like the keys they stand for
+for (const [id, code] of [['up', 'Space'], ['down', 'KeyC'], ['grab', 'KeyG']]) {
+  $(id).addEventListener('pointerdown', e => { $(id).setPointerCapture(e.pointerId); keys.add(code); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) $(id).addEventListener(n, () => keys.delete(code));
+}
+
 const vr = setupVR({
-  renderer, scene, camera, sun, spot: tripod.spot, button: $('vr'),
-  onToggleCrouch: () => setCrouch(!view.crouch), onReset: reset, onStart: () => { keys.clear(); stick.set(0, 0); },
+  renderer, scene, camera, sun, spots, button: $('vr'),
+  onPress: k => { if (k === 'launch') pressF(); else if (k === 'by') reset(); else if (probe.active) toggleLights(); else setCrouch(!view.crouch); },
+  onStart: () => { keys.clear(); stick.set(0, 0); },
 });
 
 // Drag to look, two fingers or wheel to zoom
@@ -80,6 +109,7 @@ canvas.addEventListener('pointermove', e => {
     const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
     if (pinch) zoom(pinch / d); pinch = d; return;
   }
+  if (probe.active) { view.yaw -= dx * .004; view.look = clamp(view.look + dy * .004, -1.35, 1.35); return; }
   view.yaw -= dx * .005; view.pitch = clamp(view.pitch + dy * .004, -.45, 1.25);
 });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { touches.delete(e.pointerId); pinch = 0; });
@@ -98,6 +128,7 @@ for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEve
 
 // ---------- loop ----------
 const move = new THREE.Vector3(), focus = new THREE.Vector3(), eye = new THREE.Vector3();
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let camY = loco.hub.y, shakeT = 0;
 const on = (...c) => c.some(k => keys.has(k)) ? 1 : 0;
 
@@ -107,16 +138,41 @@ function step(dt) {
   let f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') + stick.y + vr.move.y, s = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + stick.x + vr.move.x;
   const heading = vr.active ? vr.heading : view.yaw, sn = Math.sin(heading), cs = Math.cos(heading);
   move.set(sn * f - cs * s, 0, cs * f + sn * s); if (move.length() > 1) move.normalize();
+  const flying = probe.active, feet = loco.legs.map(l => l.foot);
+  if (flying) {
+    const lift = clamp(on('Space') - on('KeyC') + vr.lift, -1, 1);
+    if (probe.fly(dt, move, lift, loco)) { setProbeMode(false); $('lights').setAttribute('aria-pressed', false); vr.buzz(.8, 160); }
+    if (probe.grab(dt, on('KeyG') === 1 || vr.grab)) vr.buzz(.7, 90);
+    move.set(0, 0, 0); // the tripod stands still meanwhile
+  } else probe.cover = damp(probe.cover, 0, 4, dt);
+  props.update(dt, feet, probe.state === 'flying' ? probe.pos : null);
   loco.update(dt, move, view.run || vr.run || on('ShiftLeft', 'ShiftRight') === 1, view.crouch);
 }
 
 // Bend the model to match the simulation; once per drawn frame is enough
 function pose(dt) {
-  const look = (vr.active ? vr.heading : view.yaw) - loco.yaw, rel = Math.atan2(Math.sin(look), Math.cos(look));
-  tripod.update(dt, loco, Math.abs(rel) > 2.2 ? 0 : rel, (vr.active ? vr.pitch - .35 : view.pitch - HIGH) * .4);
+  // In VR the right controller points the head; otherwise it follows the camera. It watches the probe.
+  let yaw = vr.active ? vr.aimYaw : view.yaw, pitch = vr.active ? vr.aimPitch - .2 : (view.pitch - HIGH) * .4;
+  if (probe.active) { yaw = Math.atan2(probe.pos.x - loco.hub.x, probe.pos.z - loco.hub.z); pitch = .15; }
+  const look = yaw - loco.yaw, rel = Math.atan2(Math.sin(look), Math.cos(look));
+  tripod.update(dt, loco, !vr.active && Math.abs(rel) > 2.2 ? 0 : rel, pitch);
+}
+
+const lookDir = new THREE.Vector3(), headAt = new THREE.Vector3();
+function placeProbeCamera(dt) {
+  const y = view.yaw, p = view.look;
+  if (vr.active) vr.place(probe.pos, y);
+  else {
+    camera.position.copy(probe.pos); lookDir.set(Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p));
+    camera.up.set(0, 1, 0); camera.lookAt(headAt.copy(camera.position).add(lookDir));
+  }
+  camera.updateMatrixWorld(true); camera.getWorldDirection(lookDir); camera.getWorldPosition(headAt);
+  sun.target.position.copy(probe.pos); sun.position.copy(sun.target.position).addScaledVector(SUN, 200);
+  sky.position.copy(headAt);
 }
 
 function placeCamera(dt) {
+  if (probe.active) return placeProbeCamera(dt);
   camY = damp(camY, loco.pos.y, vr.active ? 1.2 : 3, dt); shakeT += dt;
   // Aim below the head when standing, so the legs are in frame
   focus.set(loco.pos.x, camY - lerp(18, 6, loco.crouch), loco.pos.z);
@@ -129,13 +185,12 @@ function placeCamera(dt) {
   sun.target.position.set(loco.pos.x, loco.pos.y - 26, loco.pos.z); sun.position.copy(sun.target.position).addScaledVector(SUN, 200);
   sky.position.copy(eye);
 }
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 function resize() {
   if (renderer.xr.isPresenting) return;
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h); camera.aspect = w / h;
-  camera.fov = w < h ? 68 : 50; camera.updateProjectionMatrix();
+  camera.fov = probe.active ? PROBE_FOV : w < h ? 68 : 50; camera.near = probe.active ? .08 : .5; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
@@ -148,7 +203,14 @@ renderer.setAnimationLoop(now => {
   const n = Math.max(1, Math.ceil(dt / (1 / 45)));
   for (let i = 0; i < n; i++) step(dt / n);
   pose(dt);
-  placeCamera(dt);
-  renderer.render(scene, camera);
+  draw(dt);
 });
-window.game = { loco, view, step, pose, vr, placeCamera, renderer, scene, camera, tripod }; // handy in the browser console
+function draw(dt) {
+  placeCamera(dt);
+  probe.pose(dt, headAt, lookDir, camera, loco);
+  const k = vr.lightScale; tripod.spot.intensity = EYE_LIGHT / k ** tripod.spot.decay; // the probe's beam is only on at life size
+  if (vr.active) renderer.xr.updateCamera(camera);
+  mirror.update(renderer, scene, camera, !vr.active || probe.active, on => probe.dress(on));
+  renderer.render(scene, camera);
+}
+window.game = { probe, props, mirror, draw, press: { pressF, toggleLights }, loco, view, step, pose, vr, placeCamera, renderer, scene, camera, tripod }; // handy in the browser console
