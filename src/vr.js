@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export const SCALE = 12;
 const DEAD = .18, SNAP = Math.PI / 6;
 
-export function setupVR({ renderer, scene, camera, spot, button, onToggleCrouch, onReset, onStart }) {
+export function setupVR({ renderer, scene, camera, sun, spot, button, onToggleCrouch, onReset, onStart }) {
   const xr = renderer.xr, rig = new THREE.Group();
   const vr = { active: false, rig, move: new THREE.Vector2(), run: false, heading: 0, pitch: 0, poll, place };
   scene.add(rig);
@@ -53,10 +53,13 @@ export function setupVR({ renderer, scene, camera, spot, button, onToggleCrouch,
     spot.distance /= SCALE; spot.intensity /= SCALE ** spot.decay;
     rig.scale.setScalar(SCALE); rig.add(camera);
     xr.setFoveation(1);
+    shadowSize(1024); // lighter work for standalone headsets
     vr.active = true; held = {}; snapReady = true; button.textContent = 'Exit VR';
     onStart();
   }
+  function shadowSize(n) { sun.shadow.mapSize.set(n, n); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   function stop() {
+    shadowSize(2048);
     session = null; vr.active = false; vr.move.set(0, 0); vr.run = false;
     camera.near = before.near; camera.far = before.far;
     scene.fog.near = before.fogNear; scene.fog.far = before.fogFar;

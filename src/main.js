@@ -63,7 +63,7 @@ $('run').addEventListener('click', e => { setRun(!view.run); e.currentTarget.blu
 $('reset').addEventListener('click', e => { reset(); e.currentTarget.blur(); });
 
 const vr = setupVR({
-  renderer, scene, camera, spot: tripod.spot, button: $('vr'),
+  renderer, scene, camera, sun, spot: tripod.spot, button: $('vr'),
   onToggleCrouch: () => setCrouch(!view.crouch), onReset: reset, onStart: () => { keys.clear(); stick.set(0, 0); },
 });
 

@@ -60,7 +60,7 @@ class BendyTube {
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
-  // radius(t, angle) gives the thickness; side keeps the tube from twisting
+  // radius(t) gives the thickness; side keeps the tube from twisting
   update(radius, side) {
     const P = this.geo.attributes.position.array, N = this.geo.attributes.normal.array, T = V(), X = V(), Y = V();
     let k = 0;
@@ -68,10 +68,10 @@ class BendyTube {
       const a = this.pts[Math.max(0, j - 1)], b = this.pts[Math.min(this.rings, j + 1)], c = this.pts[j];
       T.subVectors(b, a).normalize();
       X.copy(side).addScaledVector(T, -side.dot(T)).normalize(); Y.crossVectors(T, X);
-      const t = j / this.rings, slope = (radius(Math.min(1, t + .004)) - radius(Math.max(0, t - .004))) / (a.distanceTo(b) * this.rings / 2 * .008 + 1e-5);
+      const t = j / this.rings, r = radius(t), slope = (radius(Math.min(1, t + .004)) - radius(Math.max(0, t - .004))) / (a.distanceTo(b) * this.rings / 2 * .008 + 1e-5), f = 1 / Math.hypot(1, slope);
       for (let i = 0; i <= this.sides; i++) {
-        const w = i / this.sides * Math.PI * 2, s = Math.sin(w), q = Math.cos(w), r = radius(t);
-        const nx = X.x * q + Y.x * s, ny = X.y * q + Y.y * s, nz = X.z * q + Y.z * s, f = 1 / Math.hypot(1, slope);
+        const w = i / this.sides * Math.PI * 2, s = Math.sin(w), q = Math.cos(w);
+        const nx = X.x * q + Y.x * s, ny = X.y * q + Y.y * s, nz = X.z * q + Y.z * s;
         P[k] = c.x + nx * r; P[k + 1] = c.y + ny * r; P[k + 2] = c.z + nz * r;
         N[k] = (nx - T.x * slope) * f; N[k + 1] = (ny - T.y * slope) * f; N[k + 2] = (nz - T.z * slope) * f;
         k += 3;
