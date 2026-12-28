@@ -7,6 +7,8 @@ import { Probe } from './probe.js';
 import { Props } from './props.js';
 import { Mirror } from './mirror.js';
 import { HeatRay } from './heatray.js';
+import { Chamber, ROOM } from './chamber.js';
+import { loadHuman, EYES } from './human.js';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
 const $ = id => document.getElementById(id);
@@ -44,21 +46,48 @@ scene.add(sun, sun.target);
 buildWorld(scene);
 const loco = new Locomotion(heightAt, LIMIT);
 const tripod = new Tripod(scene, heightAt);
+await loadHuman().catch(e => { $('loading').textContent = 'The people could not be loaded. Reload the page to try again.'; throw e; });
 const props = new Props(scene, heightAt), probe = new Probe(scene, heightAt, props), mirror = new Mirror(scene), heat = new HeatRay(scene, heightAt, props, tripod);
+const chamber = new Chamber(scene, heightAt, props, tripod, heat), me = props.me;
+probe.canKeep = () => !chamber.full; probe.onDeliver = b => { chamber.add(b); showCount(); };
 // Searchlight strength depends on how large the world is drawn, see vr.js
 const spots = [tripod.spot, probe.beam], EYE_LIGHT = tripod.spot.intensity;
 
-// ---------- probe ----------
-const PROBE_FOV = 68;
-function setProbeMode(on) {
-  document.body.classList.toggle('probing', on); vr.setMode(on); keys.clear(); stick.set(0, 0);
+// ---------- modes: tripod, probe, human ----------
+const FOV = { probe: 68, human: 62 };
+let mode = 'tripod';
+function setMode(next) {
+  mode = document.body.dataset.mode = next; vr.setMode(next); keys.clear(); stick.set(0, 0); rightDown = false;
   // Tighter shadows close to the ground
-  const c = sun.shadow.camera, s = on ? 42 : 85; c.left = c.bottom = -s; c.right = c.top = s; c.updateProjectionMatrix();
+  const c = sun.shadow.camera, s = next === 'tripod' ? 85 : 42; c.left = c.bottom = -s; c.right = c.top = s; c.updateProjectionMatrix();
   resize();
 }
-function launchProbe() { if (probe.active) return; probe.launch(loco); view.look = 0; setProbeMode(true); vr.buzz(.6, 120); }
-const pressF = () => { if (probe.state === 'flying') probe.goBack(); else launchProbe(); };
+function showCount() { $('count').textContent = `Chamber: ${chamber.count} of ${ROOM}`; $('harvest').disabled = !chamber.count; vr.setCount(chamber.count); }
+const harvest = () => { if (mode === 'tripod' && chamber.harvest()) vr.buzz(.5, 200); };
+// Swap between the tripod and a person on the ground
+function swap() {
+  if (mode === 'probe') return;
+  const on = mode === 'tripod'; props.play(on);
+  if (on) { view.crouch && setCrouch(false); view.yaw = me.dir; view.look = .12; roam.wait = 2; roam.to = null; } else Object.assign(view, { yaw: loco.yaw + .45 });
+  setMode(on ? 'human' : 'tripod');
+}
+// While you are a person, the tripod wanders around you on its own
+const roam = { to: null, wait: 0 }, roamMove = new THREE.Vector3();
+function wander(dt) {
+  roamMove.set(0, 0, 0);
+  if (!roam.to) {
+    if ((roam.wait -= dt) > 0) return roamMove;
+    const a = Math.random() * 6.28, r = 40 + Math.random() * 45; roam.to = new THREE.Vector3(clamp(me.pos.x + Math.sin(a) * r, -LIMIT, LIMIT), 0, clamp(me.pos.z + Math.cos(a) * r, -LIMIT, LIMIT)); roam.time = 14;
+  }
+  roamMove.set(roam.to.x - loco.pos.x, 0, roam.to.z - loco.pos.z);
+  if (roamMove.length() < 8 || (roam.time -= dt) < 0) { roam.to = null; roam.wait = 3 + Math.random() * 5; return roamMove.set(0, 0, 0); }
+  return roamMove.normalize().multiplyScalar(.7);
+}
+function launchProbe() { if (probe.active) return; probe.launch(loco); view.look = 0; setMode('probe'); vr.buzz(.6, 120); }
+const pressF = () => { if (mode === 'human') return; if (probe.state === 'flying') probe.goBack(); else launchProbe(); };
 const toggleLights = () => { if (probe.state !== 'flying') return; probe.setLights(!probe.lights); $('lights').setAttribute('aria-pressed', probe.lights); };
+
+let jumping = false; const jump = () => { jumping = true; };
 
 // ---------- input ----------
 const keys = new Set(), stick = new THREE.Vector2();
@@ -68,14 +97,20 @@ const HIGH = .55;
 const view = { yaw: .45, pitch: HIGH, dist: 98, look: 0, run: false, crouch: false };
 const setCrouch = v => { view.crouch = v; $('crouch').setAttribute('aria-pressed', v); };
 const setRun = v => { view.run = v; $('run').setAttribute('aria-pressed', v); };
-const reset = () => { if (probe.active) return; loco.reset(); props.reset(); heat.clear(); setCrouch(false); setRun(false); Object.assign(view, { yaw: .45, pitch: HIGH, dist: 98 }); };
+const reset = () => { if (probe.active) return; loco.reset(); chamber.clear(); props.reset(); heat.clear(); showCount();
+  if (mode === 'human') { me.home.set(7, 0, 33); props.play(true); view.yaw = me.dir; view.look = .12; return; }
+  setCrouch(false); setRun(false); Object.assign(view, { yaw: .45, pitch: HIGH, dist: 98 }); };
 
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
-  if (!e.repeat && !probe.active && (e.code === 'KeyC' || e.code === 'Space')) setCrouch(!view.crouch);
+  if (!e.repeat && mode === 'human' && e.code === 'Space') jump();
+  if (!e.repeat && mode === 'tripod' && (e.code === 'KeyC' || e.code === 'Space')) setCrouch(!view.crouch);
   if (!e.repeat && e.code === 'KeyF') { pressF(); return; }
   if (!e.repeat && e.code === 'KeyL') toggleLights();
+  if (!e.repeat && e.code === 'KeyG') probe.toggleGrab();
+  if (!e.repeat && e.code === 'KeyH') harvest();
+  if (!e.repeat && e.code === 'KeyP') { swap(); return; }
   if (!e.repeat && e.code === 'KeyR') reset();
   keys.add(e.code);
 });
@@ -86,16 +121,23 @@ $('run').addEventListener('click', e => { setRun(!view.run); e.currentTarget.blu
 $('reset').addEventListener('click', e => { reset(); e.currentTarget.blur(); });
 
 for (const id of ['launch', 'return']) $(id).addEventListener('click', e => { pressF(); e.currentTarget.blur(); });
+for (const id of ['ashuman', 'astripod']) $(id).addEventListener('click', e => { swap(); e.currentTarget.blur(); });
+$('grab').addEventListener('click', e => { probe.toggleGrab(); e.currentTarget.blur(); });
+$('harvest').addEventListener('click', e => { harvest(); e.currentTarget.blur(); });
+$('jump').addEventListener('click', e => { jump(); e.currentTarget.blur(); });
 $('lights').addEventListener('click', e => { toggleLights(); e.currentTarget.blur(); });
 // These buttons act while held, like the keys they stand for
-for (const [id, code] of [['up', 'Space'], ['down', 'KeyC'], ['grab', 'KeyG'], ['fire', 'KeyG']]) {
+for (const [id, code] of [['up', 'Space'], ['down', 'KeyC'], ['duck', 'KeyC'], ['fire', 'KeyG']]) {
   $(id).addEventListener('pointerdown', e => { $(id).setPointerCapture(e.pointerId); keys.add(code); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) $(id).addEventListener(n, () => keys.delete(code));
 }
 
 const vr = setupVR({
   renderer, scene, camera, sun, spots, button: $('vr'),
-  onPress: k => { if (k === 'launch') pressF(); else if (k === 'by') reset(); else if (probe.active) toggleLights(); else setCrouch(!view.crouch); },
+  onPress: k => {
+    if (k === 'ax') ({ probe: toggleLights, human: jump, tripod: () => setCrouch(!view.crouch) })[mode]();
+    else ({ launch: pressF, by: reset, grab: () => probe.toggleGrab(), harvest, swap })[k]();
+  },
   onStart: () => { keys.clear(); stick.set(0, 0); },
 });
 
@@ -106,7 +148,8 @@ renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 renderer.domElement.addEventListener('pointerdown', e => { if (e.button === 2) rightDown = true; });
 for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, e => { if (n !== 'pointerup' || e.button === 2) rightDown = false; });
 function takeAim() {
-  if (probe.active) return;
+  if (mode === 'probe') return;
+  if (mode === 'human') return heat.watch(me.pos, loco);
   if (vr.active) return heat.setAim(vr.aimFrom, vr.aimDir, loco);
   caster.setFromCamera(cursor, camera); heat.setAim(caster.ray.origin, caster.ray.direction, loco);
 }
@@ -122,7 +165,7 @@ canvas.addEventListener('pointermove', e => {
     const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
     if (pinch) zoom(pinch / d); pinch = d; return;
   }
-  if (probe.active) { view.yaw -= dx * .004; view.look = clamp(view.look + dy * .004, -1.35, 1.35); return; }
+  if (mode !== 'tripod') { view.yaw -= dx * .004; view.look = clamp(view.look + dy * .004, -1.35, 1.35); return; }
   view.yaw -= dx * .005; view.pitch = clamp(view.pitch + dy * .004, -.45, 1.25);
 });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { touches.delete(e.pointerId); pinch = 0; });
@@ -145,6 +188,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let camY = loco.hub.y, shakeT = 0;
 const on = (...c) => c.some(k => keys.has(k)) ? 1 : 0;
 
+let shown = 0;
 function step(dt) {
   if (on('KeyQ')) view.yaw += 1.4 * dt;
   if (on('KeyE')) view.yaw -= 1.4 * dt;
@@ -154,15 +198,19 @@ function step(dt) {
   const flying = probe.active, feet = loco.legs.map(l => l.foot);
   if (flying) {
     const lift = clamp(on('Space') - on('KeyC') + vr.lift, -1, 1);
-    if (probe.fly(dt, move, lift, loco)) { setProbeMode(false); $('lights').setAttribute('aria-pressed', false); vr.buzz(.8, 160); }
-    if (probe.grab(dt, on('KeyG') === 1 || vr.grab)) vr.buzz(.7, 90);
+    if (probe.fly(dt, move, lift, loco)) { setMode('tripod'); $('lights').setAttribute('aria-pressed', false); vr.buzz(.8, 160); }
+    if (probe.grab(dt)) vr.buzz(.7, 90);
     move.set(0, 0, 0); // the tripod stands still meanwhile
+  } else if (mode === 'human') {
+    me.want = { move: move.clone(), run: view.run || vr.run || on('ShiftLeft', 'ShiftRight') === 1, jump: jumping, crouch: on('KeyC') === 1, face: vr.active ? vr.heading : undefined }; jumping = false;
+    move.copy(wander(dt));
   } else probe.cover = damp(probe.cover, 0, 4, dt);
-  const both = !flying && (on('KeyG') === 1 || rightDown), firing = [both || vr.fire[0], both || vr.fire[1]];
-  heat.update(dt, firing, !probe.active);
-  if (!flying) firing.forEach((f, i) => { if (f) { loco.impact = Math.max(loco.impact, .25); vr.buzz(.35, 30, i ? 'right' : 'left'); } });
+  const both = mode === 'tripod' && !flying && (on('KeyG') === 1 || rightDown), firing = [both || vr.fire[0], both || vr.fire[1]];
+  heat.update(dt, firing, mode === 'tripod' && !probe.active);
+  chamber.update(dt, loco); if (chamber.count !== shown) { shown = chamber.count; showCount(); }
+  if (mode === 'tripod') firing.forEach((f, i) => { if (f) { loco.impact = Math.max(loco.impact, .25); vr.buzz(.35, 30, i ? 'right' : 'left'); } });
   props.update(dt, feet, probe.state === 'flying' ? probe.pos : null);
-  loco.update(dt, move, view.run || vr.run || on('ShiftLeft', 'ShiftRight') === 1, view.crouch);
+  loco.update(dt, move, mode !== 'human' && (view.run || vr.run || on('ShiftLeft', 'ShiftRight') === 1), view.crouch);
 }
 
 // Bend the model to match the simulation; once per drawn frame is enough
@@ -171,24 +219,35 @@ function pose(dt) {
   let yaw = heat.yaw ?? 0, pitch = (heat.down ?? .5) - .476; // the lamp already points .476 down
   if (probe.active) { const r = Math.atan2(probe.pos.x - loco.hub.x, probe.pos.z - loco.hub.z) - loco.yaw; yaw = Math.atan2(Math.sin(r), Math.cos(r)); pitch = .15; }
   tripod.update(dt, loco, yaw, pitch);
-  heat.pose(!probe.active);
+  heat.pose(mode === 'tripod'); chamber.pose(); props.draw(dt);
 }
 
-const lookDir = new THREE.Vector3(), headAt = new THREE.Vector3();
-function placeProbeCamera(dt) {
-  const y = view.yaw, p = view.look;
-  if (vr.active) vr.place(probe.pos, y);
-  else {
-    camera.position.copy(probe.pos); lookDir.set(Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p));
+const lookDir = new THREE.Vector3(), headAt = new THREE.Vector3(), handAt = new THREE.Vector3();
+// Camera at the probe's or the person's eyes. On a screen the person is seen from behind instead.
+function placeCloseCamera(dt) {
+  const y = view.yaw, p = view.look, at = mode === 'human' ? me.pos : probe.pos;
+  if (vr.active) {
+    if (mode === 'human') {
+      // Real steps move the person along; real ducking makes them crouch
+      vr.absorb(handAt); me.pos.x += handAt.x; me.pos.z += handAt.z; me.sink = clamp(handAt.y, 0, .6);
+      vr.place(eye.set(me.pos.x + Math.sin(me.dir) * .1, me.pos.y - .9 + EYES - me.crouch * .42, me.pos.z + Math.cos(me.dir) * .1), y);
+    } else vr.place(probe.pos, y);
+  } else {
+    camera.position.copy(at); lookDir.set(Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p));
     camera.up.set(0, 1, 0); camera.lookAt(headAt.copy(camera.position).add(lookDir));
+    if (mode === 'human') {
+      me.sink = 0; camera.position.y += .62 - me.crouch * .35; camera.position.x -= Math.cos(y) * .45; camera.position.z += Math.sin(y) * .45;
+      // Back off until something solid is in the way
+      for (let d = 0; d < 3.4; d += .2) { headAt.copy(camera.position).addScaledVector(lookDir, -.2); if (heightAt(headAt.x, headAt.z) + .25 > headAt.y) break; camera.position.copy(headAt); }
+    }
   }
   camera.updateMatrixWorld(true); camera.getWorldDirection(lookDir); camera.getWorldPosition(headAt);
-  sun.target.position.copy(probe.pos); sun.position.copy(sun.target.position).addScaledVector(SUN, 200);
+  sun.target.position.copy(at); sun.position.copy(sun.target.position).addScaledVector(SUN, 200);
   sky.position.copy(headAt);
 }
 
 function placeCamera(dt) {
-  if (probe.active) return placeProbeCamera(dt);
+  if (mode !== 'tripod') return placeCloseCamera(dt);
   camY = damp(camY, loco.pos.y, vr.active ? 1.2 : 3, dt); shakeT += dt;
   // Aim below the head when standing, so the legs are in frame
   focus.set(loco.pos.x, camY - lerp(18, 6, loco.crouch), loco.pos.z);
@@ -206,7 +265,7 @@ function resize() {
   if (renderer.xr.isPresenting) return;
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h); camera.aspect = w / h;
-  camera.fov = probe.active ? PROBE_FOV : w < h ? 68 : 50; camera.near = probe.active ? .08 : .5; camera.updateProjectionMatrix();
+  camera.fov = FOV[mode] ?? (w < h ? 68 : 50); camera.near = mode === 'tripod' ? .5 : .08; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
@@ -224,9 +283,13 @@ renderer.setAnimationLoop(now => {
 function draw(dt) {
   placeCamera(dt);
   probe.pose(dt, headAt, lookDir, camera, loco);
-  const k = vr.lightScale; tripod.spot.intensity = EYE_LIGHT / k ** tripod.spot.decay; // the probe's beam is only on at life size
+  // In first person: your arms follow the controllers, and your own head is hidden except in the mirror
+  const firstPerson = mode === 'human' && vr.active;
+  if (firstPerson) { me.look = 0; if (me.state === 'walk') for (const s of ['left', 'right']) if (vr.hand(s, handAt)) me.man.reachFor(s, handAt); }
+  me.man.showHead(!firstPerson);
+  const k = vr.lightScale; tripod.spot.intensity = EYE_LIGHT * (mode === 'human' ? .4 : 1) / k ** tripod.spot.decay; // the probe's beam is only on at life size
   if (vr.active) renderer.xr.updateCamera(camera);
-  mirror.update(renderer, scene, camera, !vr.active || probe.active, on => probe.dress(on));
+  mirror.update(renderer, scene, camera, !vr.active || mode !== 'tripod', on => { probe.dress(on); me.man.showHead(on || !firstPerson); });
   renderer.render(scene, camera);
 }
-window.game = { heat, takeAim, cursor, probe, props, mirror, draw, press: { pressF, toggleLights }, loco, view, step, pose, vr, placeCamera, renderer, scene, camera, tripod }; // handy in the browser console
+window.game = { heat, takeAim, cursor, probe, props, mirror, draw, chamber, me, swap, harvest, setMode, mode: () => mode, press: { pressF, toggleLights }, loco, view, step, pose, vr, placeCamera, renderer, scene, camera, tripod }; // handy in the browser console

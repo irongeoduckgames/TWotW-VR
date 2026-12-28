@@ -122,6 +122,8 @@ export class Probe {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(.93, 1, 40), new THREE.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: .9, depthTest: false, fog: false, side: THREE.DoubleSide }));
     this.ring.renderOrder = 900; scene.add(this.ring);
     this.setLights(false); this.show(false);
+    // Set by main.js: is there room in the chamber, and what to do with whoever is brought back
+    this.canKeep = () => false; this.onDeliver = () => {};
   }
 
   get active() { return this.state !== 'docked'; }
@@ -142,10 +144,13 @@ export class Probe {
 
   goBack() {
     if (this.state !== 'flying') return;
-    this.drop(); this.state = 'returning'; this.t = 0; this.from = this.pos.clone();
+    if (!(this.held?.kind === 'person' && this.canKeep())) this.drop(); // people come along, objects are let go
+    this.state = 'returning'; this.t = 0; this.from = this.pos.clone();
   }
 
-  dock() { this.drop(); this.state = 'docked'; this.setLights(false); this.beam.intensity = 0; this.reach = 0; this.target = null; this.show(false); }
+  dock() {
+    if (this.held) this.onDeliver(this.held); this.held = null; this.grabbing = false;
+    this.state = 'docked'; this.setLights(false); this.beam.intensity = 0; this.reach = 0; this.target = null; this.show(false); }
 
   floor(x, z) {
     let y = this.h(x, z); const r = PROBE.radius;
@@ -181,13 +186,15 @@ export class Probe {
 
   drop() { if (this.held) this.props.release(this.held, this.vel); this.held = null; this.grabbing = false; }
 
-  // Hold to grab, let go to drop. Returns true at the moment something is caught.
-  grab(dt, wanted) {
-    if (this.state !== 'flying') wanted = false;
-    if (!wanted && this.grabbing) this.drop();
+  // One press grabs, the next lets go
+  toggleGrab() { if (this.state !== 'flying') return; if (this.grabbing) this.drop(); else { this.grabbing = true; this.tryFor = 1; } }
+
+  // Returns true at the moment something is caught
+  grab(dt) {
     let caught = false;
+    if (this.grabbing && !this.held && (this.tryFor -= dt) < 0) this.grabbing = false; // nothing there
+    const wanted = this.grabbing;
     if (!this.held && !(this.grabbing && this.target)) this.target = this.state === 'flying' ? this.props.find(this.eye, this.dir, PROBE.reach) : null;
-    if (wanted && !this.grabbing) this.grabbing = true;
     this.reach = damp(this.reach, wanted ? 1 : 0, 11, dt);
     if (wanted && !this.held && this.target && this.reach > .82) { this.held = this.target; this.held.held = true; this.held.awake = false; this.grip = 0; caught = true; }
     if (this.held) {

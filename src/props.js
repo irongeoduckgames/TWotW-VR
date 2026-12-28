@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { V, UP } from './shapes.js';
+import { Human } from './human.js';
+import { buildCar } from './car.js';
 
-const { damp, clamp } = THREE.MathUtils;
+const { damp, clamp, lerp } = THREE.MathUtils;
 const GRAVITY = 14;
 let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; // same layout every time
 
@@ -24,51 +26,36 @@ function barrel() {
   for (const y of [-.52, -.18, .18, .52]) p.push(tint(new THREE.CylinderGeometry(.385, .385, .05, 16).translate(0, y, 0), 0x5c2a20));
   return mergeGeometries(p);
 }
-function car(hex) {
-  const cabin = new THREE.BoxGeometry(1.6, .62, 2.2), q = cabin.attributes.position;
-  for (let i = 0; i < q.count; i++) if (q.getY(i) > 0) { q.setX(i, q.getX(i) * .82); q.setZ(i, q.getZ(i) * .68); }
-  cabin.computeVertexNormals();
-  const p = [block(1.8, .62, 4.3, 0, -.12, 0, hex), tint(cabin.translate(0, .48, -.2), 0x20262b), block(1.32, .05, 1.45, 0, .8, -.2, hex), block(1.7, .18, .1, 0, -.3, 2.17, 0x33363a), block(1.7, .18, .1, 0, -.3, -2.17, 0x33363a)];
-  for (const x of [-.62, .62]) p.push(block(.36, .16, .06, x, .02, 2.15, 0xe9e4d2), block(.36, .14, .06, x, .02, -2.15, 0x8d2018));
-  for (const x of [-.85, .85]) for (const z of [-1.35, 1.35]) p.push(tint(new THREE.CylinderGeometry(.34, .34, .22, 14).rotateZ(Math.PI / 2).translate(x, -.42, z), 0x191919));
-  return mergeGeometries(p);
-}
-
 const PEOPLE = 14;
 
 export class Props {
   constructor(scene, heightAt) {
     this.h = heightAt; this.bodies = [];
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75, metalness: .1 });
-    const add = (geo, half, r, x, z, yaw = 0) => {
-      const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
-      this.bodies.push(this.body({ kind: 'object', mesh, half, r }, x, z, yaw));
+    const gloss = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .3, metalness: .25 });
+    const add = (geo, half, r, x, z, yaw = 0, ext = [half, half], paint = mat) => {
+      const mesh = new THREE.Mesh(geo, paint); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+      this.bodies.push(this.body({ kind: 'object', mesh, paint, half, r, ext }, x, z, yaw));
     };
     const c1 = crate(1.3), c2 = crate(.9), b = barrel();
     [[4, 34, 1], [5.6, 35, 0], [-6, 38, 1], [22, 30, 0], [23.4, 31, 1], [-14, 26, 0], [30, 48, 1], [-24, 44, 0]].forEach(([x, z, big]) => add(big ? c1 : c2, big ? .65 : .45, big ? .9 : .65, x, z, rnd() * 3));
     [[2, 36.5], [-7.4, 36.6], [24, 28.4], [-15, 28]].forEach(([x, z]) => add(b, .55, .65, x, z));
-    [[-12, 46, .5, 0x6d2f2a], [28, 38, -.9, 0x3d5566], [-30, 34, 2.2, 0x8c8a80], [36, 24, 1.3, 0x2f3f35]].forEach(([x, z, a, hex]) => add(car(hex), .76, 1.7, x, z, a));
+    [[-12, 46, .5, 0x6d2f2a], [28, 38, -.9, 0x3d5566], [-30, 34, 2.2, 0x8c8a80], [36, 24, 1.3, 0x2f3f35]].forEach(([x, z, a, hex], i) => add(buildCar(hex, i % 2 === 1), .73, 1.7, x, z, a, [.9, 2.2], gloss));
 
-    // People are drawn as instances, so a crowd costs only three draw calls
-    const cloth = new THREE.MeshStandardMaterial({ roughness: .9 });
-    const inst = (g, n) => { const m = new THREE.InstancedMesh(g, cloth, n); m.castShadow = true; m.frustumCulled = false; scene.add(m); return m; };
-    this.torso = inst(new THREE.CapsuleGeometry(.19, .36, 3, 10).scale(1.1, 1, .75), PEOPLE);
-    this.skull = inst(new THREE.SphereGeometry(.125, 12, 9).scale(.9, 1.15, 1), PEOPLE);
-    this.limbs = inst(new THREE.CapsuleGeometry(.068, .62, 3, 8).translate(0, -.34, 0), PEOPLE * 4);
-    const coats = [0x4a5a6b, 0x7a3e35, 0x5d6349, 0x8b7a5c, 0x3a3f4a, 0x9a8f86, 0x5a4059], skins = [0xe0b394, 0xb98362, 0x7c523a, 0xf0cdb4], col = new THREE.Color();
     for (let i = 0; i < PEOPLE; i++) {
       let x, z; do { x = (rnd() - .4) * 56; z = 26 + rnd() * 34; } while (this.h(x, z) > .5);
       const p = this.body({ kind: 'person', i, half: .9, r: .75 }, x, z, rnd() * 6);
+      p.man = new Human(scene, i);
       Object.assign(p, { state: 'walk', home: V(x, 0, z), dir: rnd() * 6.28, timer: rnd() * 4, speed: 0, stride: rnd() * 6 });
       this.bodies.push(p);
-      const coat = coats[i % coats.length];
-      this.torso.setColorAt(i, col.set(coat)); this.skull.setColorAt(i, col.set(skins[i % skins.length]));
-      for (let k = 0; k < 4; k++) this.limbs.setColorAt(i * 4 + k, col.set(k < 2 ? coat : 0x2c2e33));
     }
-    this.charred = new THREE.MeshStandardMaterial({ color: 0x17140f, roughness: 1 }); this.paint = mat;
+    // The one you can play. Kept out of the world until then.
+    const me = this.me = this.body({ kind: 'person', i: PEOPLE, half: .9, r: .75, me: true, gone: true, timer: Infinity }, 7, 33, .6);
+    Object.assign(me, { man: new Human(scene, 9), home: V(7, 0, 33), state: 'walk', dir: .6, speed: 0, stride: 0, up: 0, crouch: 0 }); this.bodies.push(me);
+    this.charred = new THREE.MeshStandardMaterial({ color: 0x17140f, roughness: 1 });
     this.start = this.bodies.map(b => [b.pos.clone(), b.quat.clone()]);
-    this.m = new THREE.Matrix4(); this.l = new THREE.Matrix4(); this.e = new THREE.Euler(); this.q = new THREE.Quaternion();
-    this.update(1 / 60, [], null);
+    this.e = new THREE.Euler(); this.q = new THREE.Quaternion();
+    this.update(1 / 60, [], null); this.draw(0);
   }
 
   body(o, x, z, yaw) {
@@ -76,14 +63,14 @@ export class Props {
   }
 
   reset() {
-    this.bodies.forEach((b, i) => { b.pos.copy(this.start[i][0]); b.quat.copy(this.start[i][1]); b.vel.set(0, 0, 0); b.spin.set(0, 0, 0); b.awake = b.held = false; this.restore(b); if (b.state) b.state = 'walk'; });
+    this.bodies.forEach((b, i) => { b.pos.copy(this.start[i][0]); b.quat.copy(this.start[i][1]); b.vel.set(0, 0, 0); b.spin.set(0, 0, 0); b.awake = b.held = false; this.restore(b); b.caged = false; b.shrink = 1; if (b.me) { b.gone = !this.playing; b.timer = b.gone ? Infinity : 0; } if (b.state) b.state = 'walk'; });
   }
 
   // Closest thing in front of the probe
   find(from, dir, reach) {
     let best = null, score = Infinity; const d = V();
     for (const b of this.bodies) {
-      if (b.gone) continue;
+      if (b.gone || b.caged) continue;
       d.subVectors(b.pos, from); const len = d.length(); if (len - b.r > reach) continue;
       const off = Math.acos(clamp(d.dot(dir) / (len || 1), -1, 1)) - Math.atan(b.r / Math.max(len, .1));
       if (off > .42) continue;
@@ -95,7 +82,7 @@ export class Props {
   // Everything within a beam from a to b
   along(a, b, wide) {
     const d = V().subVectors(b, a), len = d.lengthSq() || 1, p = V();
-    return this.bodies.filter(o => !o.gone && !o.held && p.copy(a).addScaledVector(d, clamp(V().subVectors(o.pos, a).dot(d) / len, 0, 1)).distanceTo(o.pos) < wide + o.r * .8);
+    return this.bodies.filter(o => !o.gone && !o.held && !o.caged && p.copy(a).addScaledVector(d, clamp(V().subVectors(o.pos, a).dot(d) / len, 0, 1)).distanceTo(o.pos) < wide + o.r * .8);
   }
 
   // People turn to ash and wooden or oily things burst. Cars burn out and get thrown about.
@@ -110,12 +97,12 @@ export class Props {
 
   shove(from, reach) {
     for (const b of this.bodies) {
-      const d = V().subVectors(b.pos, from.pos), l = d.length(); if (b === from || b.gone || b.held || l > reach) continue;
+      const d = V().subVectors(b.pos, from.pos), l = d.length(); if (b === from || b.gone || b.held || b.caged || l > reach) continue;
       const k = 9 * (1 - l / reach) + 2; b.awake = true; b.vel.set(d.x / (l || 1) * k, k * .8, d.z / (l || 1) * k); b.spin.set(d.z, 0, -d.x).multiplyScalar(.6); if (b.state) b.state = 'fall';
     }
   }
 
-  restore(b) { b.gone = false; b.cool = 0; if (b.mesh) { b.mesh.visible = true; b.mesh.material = this.paint; } }
+  restore(b) { b.gone = false; b.cool = 0; if (b.mesh) { b.mesh.visible = true; b.mesh.material = b.paint; } }
 
   // Nothing solid in between
   clear(a, b) {
@@ -133,9 +120,10 @@ export class Props {
       if (b.cool > 0) b.cool -= dt;
       if (b.gone) {
         // Somebody new turns up after a while; destroyed objects stay gone until a reset
-        if (b.kind === 'person' && (b.timer -= dt) <= 0) { this.restore(b); b.pos.copy(b.home).setY(this.h(b.home.x, b.home.z) + .9); b.vel.set(0, 0, 0); b.awake = false; b.state = 'walk'; b.timer = 0; b.quat.identity(); }
+        if (b.kind === 'person' && (b.timer -= dt) <= 0) { this.restore(b); b.pos.copy(b.home).setY(this.h(b.home.x, b.home.z) + .9); b.vel.set(0, 0, 0); b.awake = false; b.state = 'walk'; b.timer = 0; b.shrink = 1; b.quat.identity(); }
         else continue;
       }
+      if (b.caged) continue;
       // A landing or swinging foot knocks things aside
       if (!b.held) for (const f of feet) {
         const dx = b.pos.x - f.x, dz = b.pos.z - f.z, d = Math.hypot(dx, dz);
@@ -146,9 +134,9 @@ export class Props {
       }
       if (b.held) continue;
       if (b.awake) this.fall(b, dt);
+      else if (b.me) this.control(b, dt);
       else if (b.kind === 'person') this.walk(b, dt, feet, probe);
     }
-    this.draw(dt);
   }
 
   fall(b, dt) {
@@ -191,21 +179,55 @@ export class Props {
     p.quat.slerp(this.q.setFromAxisAngle(UP, p.dir), 1 - Math.exp(-8 * dt));
   }
 
+  // Step in or out of the playable person
+  play(on) {
+    const b = this.me; if (!on) b.home.copy(b.pos).setY(0); this.playing = on; b.gone = !on; b.timer = on ? 0 : Infinity; b.awake = false; b.state = 'walk'; b.want = null; b.vel.set(0, 0, 0); b.up = 0; b.speed = 0;
+    if (on) { b.pos.copy(b.home).setY(this.h(b.home.x, b.home.z) + .9); b.dir = .62; b.quat.setFromAxisAngle(UP, b.dir); }
+  }
+
+  // The player's own walking. want: { move, run, jump, crouch }, set by main.js
+  control(p, dt) {
+    if (p.state === 'down') { p.timer -= dt; if (p.timer > 0) return; p.state = 'walk'; }
+    const w = p.want; if (!w) return;
+    const top = lerp(w.run ? 6.4 : 2.4, 1.2, p.crouch), was = p.pos.clone();
+    p.vel.x = damp(p.vel.x, w.move.x * top, 9, dt); p.vel.z = damp(p.vel.z, w.move.z * top, 9, dt);
+    p.crouch = damp(p.crouch, w.crouch ? 1 : 0, 8, dt);
+    const feet = p.pos.y - .9;
+    for (const a of ['x', 'z']) {
+      const old = p.pos[a]; p.pos[a] += p.vel[a] * dt; const ahead = Math.sign(p.vel[a]) * .3, q = a === 'x' ? this.h(p.pos.x + ahead, p.pos.z) : this.h(p.pos.x, p.pos.z + ahead);
+      if (q > feet + .55) { p.pos[a] = old; p.vel[a] = 0; }
+    }
+    // Solid things push you back
+    const q = this.q, l = V();
+    for (const o of this.bodies) {
+      if (!o.ext || o.gone || Math.abs(o.pos.y - p.pos.y) > o.half + .85) continue;
+      l.subVectors(p.pos, o.pos); if (Math.hypot(l.x, l.z) > 3) continue;
+      const yaw = this.e.setFromQuaternion(o.quat, 'YXZ').y; l.applyAxisAngle(UP, -yaw); const ox = o.ext[0] + .28 - Math.abs(l.x), oz = o.ext[1] + .28 - Math.abs(l.z);
+      if (ox <= 0 || oz <= 0) continue;
+      if (ox < oz) l.set(Math.sign(l.x) * ox, 0, 0); else l.set(0, 0, Math.sign(l.z) * oz);
+      p.pos.add(l.applyAxisAngle(UP, yaw));
+    }
+    const floor = this.h(p.pos.x, p.pos.z) + .9, grounded = p.pos.y <= floor + .02;
+    if (grounded && w.jump) p.up = 5.2; else if (!grounded) p.up -= GRAVITY * dt; w.jump = false;
+    p.pos.y += p.up * dt; if (p.pos.y <= floor) { p.pos.y = floor - p.pos.y > .06 ? damp(p.pos.y, floor, 16, dt) : floor; p.up = Math.max(0, p.up); }
+    else if (p.up <= 0 && p.pos.y - floor < .35 && grounded) p.pos.y = floor;
+    p.air = p.pos.y > floor + .08; p.speed = Math.hypot(p.pos.x - was.x, p.pos.z - was.z) / dt; p.stride += p.speed * dt * lerp(2.9, 2.1, clamp(p.speed / 6, 0, 1));
+    if (w.face !== undefined) p.dir = w.face; else if (w.move.lengthSq() > .02) p.dir = Math.atan2(w.move.x, w.move.z);
+    p.quat.slerp(q.setFromAxisAngle(UP, p.dir), 1 - Math.exp(-12 * dt));
+  }
+
   draw(dt) {
-    const { m, l, e, q } = this, one = V(1, 1, 1), none = V(0, 0, 0), o = V();
     for (const b of this.bodies) {
       if (b.mesh) { b.mesh.position.copy(b.pos); b.mesh.quaternion.copy(b.quat); continue; }
-      const i = b.i, panic = b.held || b.state === 'fall'; if (panic) b.stride += dt * 13;
-      const run = clamp(b.speed / 4.2, 0, 1), s = Math.sin(b.stride), amp = b.state === 'down' ? .1 : .25 * Math.min(1, b.speed) + .55 * run;
-      m.compose(b.pos, b.quat, b.gone ? none : one);
-      this.torso.setMatrixAt(i, l.makeTranslation(0, .28, 0).premultiply(m));
-      this.skull.setMatrixAt(i, l.makeTranslation(0, .74, .02).premultiply(m));
-      [[-.27, .53, -1], [.27, .53, 1], [-.1, -.1, 1], [.1, -.1, -1]].forEach(([x, y, k], n) => {
-        const arm = n < 2, wave = Math.sin(b.stride + n * 1.7);
-        e.set(panic ? (arm ? -2.5 + wave * .6 : wave * .7) : s * k * amp * (arm ? 1.1 : 1), 0, (arm ? Math.sign(x) * (panic ? .5 : .12) : 0));
-        l.compose(o.set(x, y, 0), q.setFromEuler(e), one).premultiply(m); this.limbs.setMatrixAt(i * 4 + n, l);
-      });
+      const m = b.man; m.root.visible = !b.gone; if (b.gone) continue;
+      const panic = b.held || b.state === 'fall'; if (panic) b.stride += dt * 9; if (b.caged) b.stride += dt * (1.6 + b.i % 3 * .5);
+      const run = clamp((b.speed - 1.6) / 3, 0, 1), walk = clamp(b.speed / 1.1, 0, 1);
+      if (b.caged) m.pose({ drop: .5, reach: .35 + .25 * Math.sin(b.stride), look: Math.sin(b.stride * .7) * .6, stride: b.stride });
+      else if (panic) m.pose({ stride: b.stride, flail: 1 });
+      else if (b.state === 'down') m.pose({ lie: 1 });
+      else m.pose({ stride: b.stride, walk: b.air ? .7 : walk, run: b.air ? 1 : run, drop: (b.crouch ?? 0) * .42 + (b.sink ?? 0), look: b.look ?? 0, nod: b.nod ?? 0 });
+      const k = b.shrink ?? 1; m.root.scale.setScalar(k); m.root.quaternion.copy(b.quat);
+      m.root.position.set(0, -.9 * k, 0).applyQuaternion(b.quat).add(b.pos);
     }
-    this.torso.instanceMatrix.needsUpdate = this.skull.instanceMatrix.needsUpdate = this.limbs.instanceMatrix.needsUpdate = true;
   }
 }

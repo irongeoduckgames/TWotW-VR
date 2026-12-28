@@ -55,6 +55,12 @@ export class HeatRay {
 
   normal(p, out) { const e = .4, h = this.h; return out.set(h(p.x - e, p.z) - h(p.x + e, p.z), 2 * e, h(p.x, p.z - e) - h(p.x, p.z + e)).normalize(); }
 
+  // Just look at something, without aiming the rays there
+  watch(p, loco) {
+    const d = p.clone().sub(loco.hub).add(V(0, -6, 0)), r = Math.atan2(d.x, d.z) - loco.yaw;
+    this.yaw = Math.atan2(Math.sin(r), Math.cos(r)); this.down = Math.atan2(-d.y, Math.hypot(d.x, d.z));
+  }
+
   // from, dir: the line the player points along. Finds the spot the rays go to, within what the head can reach.
   setAim(from, dir, loco) {
     const p = V(), eye = loco.hub.clone().add(V(0, 6, 0)); trace(this.h, from, dir, p, 700);
@@ -74,7 +80,7 @@ export class HeatRay {
       const b = this.bits[this.next = (this.next + 1) % BITS], a = Math.random() * 6.28, s = Math.random();
       b.pos.copy(pos).add(V((Math.random() - .5) * o.wide, (Math.random() - .5) * (o.tall ?? o.wide), (Math.random() - .5) * o.wide));
       b.vel.set(Math.sin(a) * s * o.speed, (.35 + Math.random()) * o.speed * (o.up ?? 1), Math.cos(a) * s * o.speed);
-      b.life = b.max = o.life * (.5 + Math.random() * .7); b.size = o.size * (.5 + Math.random()); b.hot = o.hot; b.float = o.float ?? 0;
+      b.life = b.max = o.life * (.5 + Math.random() * .7); b.size = o.size * (.5 + Math.random()); b.hot = o.hot; b.float = o.float ?? 0; b.tint = o.tint;
     }
   }
 
@@ -112,7 +118,7 @@ export class HeatRay {
       const g = this.h(b.pos.x, b.pos.z) + .04; if (b.pos.y < g) { b.pos.y = g; b.vel.y *= -.3; b.vel.x *= .6; b.vel.z *= .6; }
       const z = b.size * (b.float ? Math.sin(Math.PI * Math.min(1, k * .8 + .12)) : k);
       q.setFromAxisAngle(UP, i + this.time * 3); this.mesh.setMatrixAt(i, m.compose(b.pos, q, s.setScalar(b.dead ? 0 : z)));
-      this.mesh.setColorAt(i, b.hot ? c.setRGB(2.6 * k + .2, 1.5 * k * k + .06, .7 * k * k * k + .03) : c.setScalar(.2 + .16 * ((i * 7) % 5) / 5));
+      this.mesh.setColorAt(i, b.tint ? c.set(b.tint) : b.hot ? c.setRGB(2.6 * k + .2, 1.5 * k * k + .06, .7 * k * k * k + .03) : c.setScalar(.2 + .16 * ((i * 7) % 5) / 5));
     });
     this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true;
   }

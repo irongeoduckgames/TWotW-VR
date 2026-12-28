@@ -8,6 +8,8 @@ import { LEG, curvePoint } from './locomotion.js';
 
 const HUB = 54; // height of the hub in the reference, which is the origin here
 const { clamp, lerp, damp, smoothstep } = THREE.MathUtils;
+// Baskets that hold captives, and the opening they are drawn up into. Larger than in the reference so people fit.
+export const BASKET = { x: 2.35, y: 58.1 - HUB, z: -6.4, rx: 2.2, ry: 1.3, rz: 2.35 }, INTAKE = { y: 59.8 - HUB, z: -4.6 };
 
 // ---------- head shell ----------
 const COLS = 14, ROWS = SHELL.length - 1;
@@ -77,7 +79,7 @@ function buildHead(m) {
     dark.push(lathe([[-1.6, .1], [-1.2, .62], [3.2, .68], [3.8, .55], [3.85, .66], [4.2, .62], [4.25, .48], [5, .42], [5, .3], [4.8, .3]], 16).rotateY(-s * .06).translate(s * 2.75, y(59.45), .8));
     dark.push(new THREE.CylinderGeometry(.42, .36, 1.5, 14).translate(s * 2.75, y(58.4), .7), new THREE.TorusGeometry(.4, .07, 6, 16).rotateX(Math.PI / 2).translate(s * 2.75, y(57.75), .7), new THREE.TorusGeometry(.43, .06, 6, 16).rotateX(Math.PI / 2).translate(s * 2.75, y(58.1), .7));
     // Struts for the baskets
-    for (const [a, b] of [[-.7, -.9], [.6, .7]]) dark.push(rodBetween(V(s * 1.45 + a * .6, y(60.7), -4.3 + b), V(s * 1.45, y(59.3), -4.3 + b * .6), .03, .03, 4));
+    for (const [a, b] of [[-.7, -.9], [.6, .7]]) dark.push(rodBetween(V(s * 1.45 + a * .6, y(61), BASKET.z + b), V(s * (BASKET.x - .3), BASKET.y + BASKET.ry * .95, BASKET.z + b * .9), .05, .05, 5));
   }
   head.add(merged(dark, m.dark));
 
@@ -87,9 +89,9 @@ function buildHead(m) {
   // Mesh baskets slung under the tail
   const cages = [];
   for (const s of [1, -1]) {
-    const c = V(s * 1.42, y(59), -4.3);
-    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI; cages.push(new THREE.TorusGeometry(1, .02, 4, 28).rotateY(a).scale(1.3, .62, 1.55).translate(c.x, c.y, c.z)); }
-    for (const h of [-.7, -.4, 0, .4, .7]) { const r = Math.sqrt(1 - h * h); cages.push(new THREE.TorusGeometry(r, .02, 4, 28).rotateX(Math.PI / 2).translate(0, h, 0).scale(1.3, .62, 1.55).translate(c.x, c.y, c.z)); }
+    const c = V(s * BASKET.x, BASKET.y, BASKET.z), { rx, ry, rz } = BASKET;
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI; cages.push(new THREE.TorusGeometry(1, .02, 4, 32).rotateY(a).scale(rx, ry, rz).translate(c.x, c.y, c.z)); }
+    for (const h of [-.7, -.4, 0, .4, .7]) { const r = Math.sqrt(1 - h * h); cages.push(new THREE.TorusGeometry(r, .02, 4, 28).rotateX(Math.PI / 2).translate(0, h, 0).scale(rx, ry, rz).translate(c.x, c.y, c.z)); }
   }
   head.add(merged(cages, m.trim));
 
