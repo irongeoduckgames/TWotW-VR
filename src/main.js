@@ -43,11 +43,13 @@ const tripod = new Tripod(scene, heightAt);
 
 // ---------- input ----------
 const keys = new Set(), stick = new THREE.Vector2();
+// How far above the tripod the camera sits, in radians: 0 is level, 1.57 is straight overhead
+const HIGH = .55;
 // The camera starts behind the tripod, a little to one side
-const view = { yaw: .45, pitch: .1, dist: 98, run: false, crouch: false };
+const view = { yaw: .45, pitch: HIGH, dist: 98, run: false, crouch: false };
 const setCrouch = v => { view.crouch = v; $('crouch').setAttribute('aria-pressed', v); };
 const setRun = v => { view.run = v; $('run').setAttribute('aria-pressed', v); };
-const reset = () => { loco.reset(); setCrouch(false); setRun(false); Object.assign(view, { yaw: .45, pitch: .1, dist: 98 }); };
+const reset = () => { loco.reset(); setCrouch(false); setRun(false); Object.assign(view, { yaw: .45, pitch: HIGH, dist: 98 }); };
 
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -111,14 +113,14 @@ function step(dt) {
 // Bend the model to match the simulation; once per drawn frame is enough
 function pose(dt) {
   const look = (vr.active ? vr.heading : view.yaw) - loco.yaw, rel = Math.atan2(Math.sin(look), Math.cos(look));
-  tripod.update(dt, loco, Math.abs(rel) > 2.2 ? 0 : rel, (vr.active ? vr.pitch : view.pitch) * .4);
+  tripod.update(dt, loco, Math.abs(rel) > 2.2 ? 0 : rel, (vr.active ? vr.pitch - .35 : view.pitch - HIGH) * .4);
 }
 
 function placeCamera(dt) {
   camY = damp(camY, loco.pos.y, vr.active ? 1.2 : 3, dt); shakeT += dt;
   // Aim below the head when standing, so the legs are in frame
-  focus.set(loco.pos.x, camY - lerp(21, 6, loco.crouch), loco.pos.z);
-  const d = view.dist * lerp(1, .82, loco.crouch), tilt = vr.active ? .1 + .16 * loco.crouch : view.pitch + .16 * loco.crouch, c = Math.cos(tilt);
+  focus.set(loco.pos.x, camY - lerp(18, 6, loco.crouch), loco.pos.z);
+  const d = view.dist * lerp(1, .82, loco.crouch), tilt = (vr.active ? HIGH : view.pitch) + .1 * loco.crouch, c = Math.cos(tilt);
   eye.set(-Math.sin(view.yaw) * c, Math.sin(tilt), -Math.cos(view.yaw) * c).multiplyScalar(d).add(focus);
   eye.y = Math.max(eye.y, heightAt(eye.x, eye.z) + 2.5);
   if (vr.active) vr.place(eye, view.yaw); // the headset does the looking, and there is no shake
