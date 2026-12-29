@@ -20,7 +20,7 @@ export function trace(heightAt, from, dir, out, far = FAR) {
 export class HeatRay {
   constructor(scene, heightAt, props, tripod) {
     this.h = heightAt; this.props = props; this.tripod = tripod; this.time = 0;
-    this.aim = V(0, 0, 60); this.armed = 0; this.wide = 2;
+    this.aim = V(0, 0, 60); this.armed = 0; this.wide = 2; this.hulls = null; // hulls: () => [{ at, r, m }], other tripods the rays can hit
     const beam = (color, opacity, blending = THREE.NormalBlending) => new THREE.MeshBasicMaterial({ color: new THREE.Color(...color), transparent: true, opacity, blending, depthWrite: false, fog: false });
     const tube = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).translate(0, .5, 0).rotateX(Math.PI / 2), flare = new THREE.SphereGeometry(1, 16, 12);
     const core = beam([2.4, 3.1, 3.6], .96), halo = beam([.08, .42, 1.5], .42), burst = beam([1.9, .55, .08], .5);
@@ -53,6 +53,13 @@ export class HeatRay {
     this.marks.instanceMatrix.needsUpdate = true; for (const b of this.bits) b.life = 0;
   }
 
+  // Where a line first meets another tripod's hull. Returns { t, m } or null.
+  meet(from, dir, far) {
+    let best = null; for (const h of this.hulls?.() ?? []) { const d = V().subVectors(h.at, from), k = d.dot(dir), off = d.lengthSq() - k * k; if (k < 0 || off > h.r * h.r) continue; const t = k - Math.sqrt(h.r * h.r - off); if (t > 0 && t < (best?.t ?? far)) best = { t, m: h.m }; }
+    return best;
+  }
+  shoot(r, dir) { r.solid = trace(this.h, r.from, dir, r.hit, 700); const f = this.meet(r.from, dir, r.from.distanceTo(r.hit)); r.foe = f?.m ?? null; if (f) { r.hit.copy(r.from).addScaledVector(dir, f.t); r.solid = true; } }
+
   normal(p, out) { const e = .4, h = this.h; return out.set(h(p.x - e, p.z) - h(p.x + e, p.z), 2 * e, h(p.x, p.z - e) - h(p.x, p.z + e)).normalize(); }
 
   // Just look at something, without aiming the rays there
@@ -63,7 +70,7 @@ export class HeatRay {
 
   // from, dir: the line the player points along. Finds the spot the rays go to, within what the head can reach.
   setAim(from, dir, loco) {
-    const p = V(), eye = loco.hub.clone().add(V(0, 6, 0)); trace(this.h, from, dir, p, 700);
+    const p = V(), eye = loco.hub.clone().add(V(0, 6, 0)); trace(this.h, from, dir, p, 700); const f = this.meet(from, dir, from.distanceTo(p)); if (f) p.copy(from).addScaledVector(dir, f.t + 8);
     const d = p.sub(eye), flat = Math.hypot(d.x, d.z), down = Math.atan2(-d.y, flat);
     let rel = Math.atan2(d.x, d.z) - loco.yaw; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
     const ok = Math.abs(rel) <= 1.3 && down <= 1.15 && down >= -.3;
@@ -91,7 +98,7 @@ export class HeatRay {
     this.rays.forEach((r, i) => {
       r.on = clamp(r.on + (ready && firing[i] ? dt / .16 : -dt / .12), 0, 1);
       if (r.on < .6 || !ready || !firing[i]) return;
-      const dir = V().subVectors(this.aim, r.from).normalize(); r.solid = trace(this.h, r.from, dir, r.hit, 700);
+      const dir = V().subVectors(this.aim, r.from).normalize(); this.shoot(r, dir);
       // Burn everything the beam passes through
       for (const b of this.props.along(r.from, r.hit, this.wide)) {
         const what = this.props.burn(b, dir);
@@ -99,6 +106,7 @@ export class HeatRay {
         if (what === 'blast') { this.spray(b.pos, 34, { wide: 1, speed: 11, size: .2, life: .9, hot: true }); this.spray(b.pos, 14, { wide: 1.4, speed: 3, size: .42, life: 2, hot: false, float: .8 }); }
       }
       if (!r.solid) return;
+      if (r.foe) { r.last.set(1e9, 0, 0); if (Math.random() < dt * 30) this.spray(r.hit, 2, { wide: 1, speed: 15, size: .3, life: .6, hot: true }); return; }
       r.mark -= dt;
       if (r.mark <= 0) {
         r.mark = .05;
@@ -137,7 +145,7 @@ export class HeatRay {
     this.rays.forEach((r, i) => {
       this.tripod.muzzle(i, r.from);
       const on = show && r.on > .01; for (const m of r.parts) m.visible = on; if (!on) return;
-      const dir = V().subVectors(this.aim, r.from).normalize(); r.solid = trace(this.h, r.from, dir, r.hit, 700);
+      const dir = V().subVectors(this.aim, r.from).normalize(); this.shoot(r, dir);
       const len = r.from.distanceTo(r.hit), w = WIDTH * r.on * (1 + .1 * Math.sin(this.time * 31 + i)), [core, halo, muzzle, heart, burst] = r.parts;
       for (const [m, k] of [[core, .42], [halo, 1.5]]) { m.position.copy(r.from); m.quaternion.setFromUnitVectors(Z, dir); m.scale.set(w * k, w * k, len); }
       muzzle.position.copy(r.from); muzzle.scale.setScalar(w * 2.4);

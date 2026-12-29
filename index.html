@@ -68,8 +68,8 @@ body:not([data-state=play]) #hud { display: none; }
   <button id="host" type="button">Host a game</button>
   <form id="joinform" class="join"><input id="code" placeholder="Room code" aria-label="Room code" maxlength="8" autocomplete="off" spellcheck="false"><button type="submit">Join</button></form>
   <details><summary>How to play</summary>
-    <p style="margin-top:10px">Houses hold food, water and medkits. Army posts and barns hold grenades and axes. You are hard to see indoors, crouched, or in a bush, and easy to see with a torch at night. When the heat ray starts, run sideways. If a probe catches a friend, hit it with an axe. If you are caged, use a grenade, or hold the take button to break out. The dead come back at dawn if anyone is still standing.</p>
-    <dl><dt>W A S D</dt><dd>Walk</dd><dt>Shift, Space, C</dt><dd>Run, jump, crouch</dd><dt>E</dt><dd>Take, help up, break out</dd><dt>Click</dt><dd>Use what you hold</dd><dt>1 to 6, scroll</dt><dd>Choose an item</dd><dt>F, V</dt><dd>Torch, first person</dd></dl>
+    <p style="margin-top:10px">Houses hold food, water and medkits. Army posts and barns hold grenades and axes. You are hard to see indoors, crouched, or in a bush, and easy to see with a torch at night. When the heat ray starts, run sideways. If a probe catches a friend, hit it with an axe. If you are caged, use a grenade, or hold the take button to break out.</p><p style="margin-top:10px">To bring a tripod down, explode a grenade at its feet to drop its shield, then hit the hull with rockets. Walk up to the wreck and hold take to climb in and drive it. Crates with red smoke hold rockets. The dead come back at dawn if anyone is still standing.</p>
+    <dl><dt>W A S D</dt><dd>Walk</dd><dt>Shift, Space, C</dt><dd>Run, jump, crouch</dd><dt>E</dt><dd>Take, help up, break out</dd><dt>Click</dt><dd>Use what you hold</dd><dt>1 to 7, scroll</dt><dd>Choose an item</dd><dt>F, V</dt><dd>Torch, first person</dd></dl>
     <dl><dt>VR</dt><dd>Left stick walks, hold it in to run. Right grip takes, right trigger uses. To throw, swing your arm and let go of the trigger. A jumps, B next item, X torch. Click the right stick to crouch, or duck. Hold it in for a second to swap between seated and standing.</dd></dl>
   </details>
   <p class="foot">Multiplayer uses the free PeerJS service to connect players directly, so players' browsers can see each other's IP addresses. Play with people you trust.</p>
@@ -116,6 +116,7 @@ body:not([data-state=play]) #hud { display: none; }
     <button data-in="tripod" data-key="KeyG" type="button">Hold to fire (G)</button>
     <button data-in="tripod" data-tap="probe" type="button">Probe (F)</button>
     <button data-in="tripod" data-tap="harvest" type="button">Harvest (H)</button>
+    <button id="climb" data-in="tripod" data-key="KeyE" type="button" hidden>Hold to climb out (E)</button>
     <button class="touch" data-in="probe" data-key="Space" type="button">Up</button>
     <button class="touch" data-in="probe" data-key="KeyC" type="button">Down</button>
     <button data-in="probe" data-tap="grab" type="button">Grab (G)</button>

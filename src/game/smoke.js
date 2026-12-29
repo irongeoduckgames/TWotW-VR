@@ -13,11 +13,11 @@ export class Smoke {
   }
   // o: { wide, tall, size, life, rise, speed, shade: 0 black to 1 white, dense }
   puff(pos, n, o = {}) {
-    for (let i = 0; i < n; i++) { const p = this.p[this.next = (this.next + 1) % N], a = Math.random() * 6.28, s = (o.speed ?? 1) * Math.random(), w = o.wide ?? 1; Object.assign(p, { x: pos.x + (Math.random() - .5) * w, y: pos.y + (Math.random() - .5) * (o.tall ?? w * .5), z: pos.z + (Math.random() - .5) * w, vx: Math.sin(a) * s, vz: Math.cos(a) * s, vy: (o.rise ?? 1) * (.5 + Math.random()), size: (o.size ?? 2) * (.6 + Math.random() * .7), shade: (o.shade ?? .3) * (.8 + Math.random() * .4), dense: o.dense ?? .5 }); p.life = p.max = (o.life ?? 3) * (.6 + Math.random() * .7); }
+    for (let i = 0; i < n; i++) { const p = this.p[this.next = (this.next + 1) % N], a = Math.random() * 6.28, s = (o.speed ?? 1) * Math.random(), w = o.wide ?? 1; Object.assign(p, { x: pos.x + (Math.random() - .5) * w, y: pos.y + (Math.random() - .5) * (o.tall ?? w * .5), z: pos.z + (Math.random() - .5) * w, vx: Math.sin(a) * s, vz: Math.cos(a) * s, vy: (o.rise ?? 1) * (.5 + Math.random()), size: (o.size ?? 2) * (.6 + Math.random() * .7), shade: (o.shade ?? .3) * (.8 + Math.random() * .4), dense: o.dense ?? .5, red: !!o.red }); p.life = p.max = (o.life ?? 3) * (.6 + Math.random() * .7); }
   }
   clear() { for (const p of this.p) p.life = 0; }
   update(dt) {
-    this.p.forEach((p, i) => { if (p.life <= 0) { this.b.array[i * 4 + 3] = 0; return; } p.life -= dt; const k = 1 - Math.max(0, p.life) / p.max, d = Math.exp(-.9 * dt); p.vx *= d; p.vz *= d; p.vy *= Math.exp(-.35 * dt); p.x += (p.vx + .5) * dt; p.y += p.vy * dt; p.z += p.vz * dt; this.a.array.set([p.x, p.y, p.z, p.size * (.45 + 1.4 * Math.sqrt(k))], i * 4); this.b.array.set([p.shade, p.shade * .95, p.shade * .88, p.dense * Math.min(1, k * 8) * (1 - k)], i * 4); });
+    this.p.forEach((p, i) => { if (p.life <= 0) { this.b.array[i * 4 + 3] = 0; return; } p.life -= dt; const k = 1 - Math.max(0, p.life) / p.max, d = Math.exp(-.9 * dt); p.vx *= d; p.vz *= d; p.vy *= Math.exp(-.35 * dt); p.x += (p.vx + .5) * dt; p.y += p.vy * dt; p.z += p.vz * dt; this.a.array.set([p.x, p.y, p.z, p.size * (.45 + 1.4 * Math.sqrt(k))], i * 4); this.b.array.set([p.shade, p.shade * (p.red ? .16 : .95), p.shade * (p.red ? .12 : .88), p.dense * Math.min(1, k * 8) * (1 - k)], i * 4); });
     this.a.needsUpdate = this.b.needsUpdate = true;
   }
 }

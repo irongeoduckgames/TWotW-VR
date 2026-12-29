@@ -37,17 +37,19 @@ export class Survivor {
     else if (k === 'water') { if (this.water > 92) return this.no('You are not thirsty'); this.water = Math.min(100, this.water + 46); }
     else if (k === 'med') { if (this.hp > 96) return this.no('You are not hurt'); this.hp = Math.min(100, this.hp + 65); }
     else if (k === 'axe') { if (body.swing > 0 || body.caged) return false; body.swing = .35; S.swing(); this.io.ask({ a: 'hit' }); return true; }
-    else { if (body.caged && k === 'flare') return this.no('Not in here'); const v = aim.vel ?? aim.dir.clone().multiplyScalar(15).add(new THREE.Vector3(0, 3.4, 0)); body.swing = .35; S.swing(); this.io.ask({ a: 'throw', kind: k, p: aim.from.toArray(), v: v.toArray() }); this.spend(k); return true; }
+    else { if (body.caged && k !== 'grenade') return this.no('Not in here'); const v = k === 'rocket' ? aim.dir.clone().multiplyScalar(75) : aim.vel ?? aim.dir.clone().multiplyScalar(15).add(new THREE.Vector3(0, 3.4, 0)); body.swing = .35; S.swing(); this.io.ask({ a: 'throw', kind: k, p: aim.from.toArray(), v: v.toArray() }); this.spend(k); return true; }
     S.use(k); this.spend(k); return true;
   }
   no(t) { this.io.say(t, 1.6); return false; }
 
   // Taking things, helping someone up, or forcing the cage open. on: the button is held. Sets this.job to what can be done here.
-  interact(dt, on, pressed, body, loot, from, dir, others) {
+  interact(dt, on, pressed, body, loot, from, dir, others, wreck) {
     let job = null; if (!body.gone && !this.dying) {
       if (body.caged) job = { text: this.bag.grenade ? 'Use a grenade to destroy the tripod, or hold to force the cage open' : 'Hold to force the cage open', time: 11, q: { a: 'pry' } };
+      else if (body.state === 'pilot') job = { text: 'Hold to climb out', time: 2, q: { a: 'leave' } };
       else if (body.state === 'walk') {
         const mate = others.find(o => o.state === 'ko' && o.pos.distanceTo(body.pos) < 2.6); if (mate) job = { text: `Hold to help ${mate.name} up`, time: 3, q: { a: 'revive', b: mate.id } };
+        else if (wreck) job = { text: 'Hold to climb in and take over the tripod', time: 4, q: { a: 'board', m: wreck.id } };
         else { const i = loot.near(from, dir); if (i) job = this.full(i.kind) ? { text: `${ITEMS[i.kind].name}: you cannot carry more`, item: i } : { text: `Take ${ITEMS[i.kind].name.toLowerCase()}`, q: { a: 'pick', i: i.id }, item: i }; }
       }
     }

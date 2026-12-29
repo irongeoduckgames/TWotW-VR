@@ -28,7 +28,7 @@ export class Sound {
   step(p, k = 1) { if (!this.on) return; const b = this.bus(p, 30, .9 * k, .3); this.tone(b, 'sine', 66, 27, .7, 1); this.puff(b, 420, 60, .5, .6); }
   walk(p, run) { if (!this.on) return; const b = this.bus(p, 3, run ? .22 : .11); this.puff(b, run ? 1300 : 800, 240, .09, 1); }
   boom(p, k = 1) { if (!this.on) return; const b = this.bus(p, 60, 1.1 * k, .6); this.puff(b, 2400, 50, 1.7, 1); this.tone(b, 'sine', 92, 22, 1.1, 1); }
-  crash(p) { if (!this.on) return; const b = this.bus(p, 45, .9, .4); this.puff(b, 1700, 90, 2.2, 1); for (let i = 0; i < 9; i++) this.puff(b, 900 + Math.random() * 1500, 200, .12 + Math.random() * .2, .7, 'bandpass', Math.random() * 1.3, 2); }
+  crash(p, k = 1) { if (!this.on) return; const b = this.bus(p, 45, .9 * k, .4); this.puff(b, 1700, 90, 2.2, 1); for (let i = 0; i < 9; i++) this.puff(b, 900 + Math.random() * 1500, 200, .12 + Math.random() * .2, .7, 'bandpass', Math.random() * 1.3, 2); }
   thunder() { if (!this.on) return; const b = this.bus(null, 1, .9, .7); this.puff(b, 5200, 300, .22, .9); this.puff(b, 600, 40, 3.4, .9, 'lowpass', .08); }
   zap(p) { if (!this.on) return; const b = this.bus(p, 60, .5, .3); this.tone(b, 'sawtooth', 90, 1500, 1.15, .28, 0, .6); }
   clang(p) { if (!this.on) return; const b = this.bus(p, 14, .6, .3); for (const f of [523, 811, 1307, 2093]) this.tone(b, 'triangle', f, f * .97, .5, .3); this.puff(b, 5000, 900, .08, .8); }

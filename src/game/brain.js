@@ -41,14 +41,16 @@ export class Brain {
         else { this.mode = 'attack'; this.t = 5.4; this.target = best; this.hot = 0; const a = Math.atan2(best.pos.x - l.pos.x, best.pos.z - l.pos.z) + (Math.random() - .5) * 1.4; this.aim = best.pos.clone().add(V(-Math.sin(a) * 15, 0, -Math.cos(a) * 15)); }
       } else { this.mode = 'hunt'; this.goal = best.pos.clone(); this.t = 14; }
     }
+    // A tripod that survivors have taken over comes before everything else
+    this.foe = R.foe(m); if (this.foe && this.mode !== 'probe') { if (this.mode !== 'duel') { this.mode = 'duel'; this.t = 2; R.emit({ k: 'horn', m: m.id }); } } else if (this.mode === 'duel') { this.mode = 'patrol'; this.goal = null; }
     this[this.mode](dt);
     // Harvest what is in the baskets, one at a time
     if (m.chamber.count && !m.chamber.job) { this.keep -= dt; if (this.keep <= 0 && this.mode !== 'probe') { this.keep = 26; R.emit({ k: 'harvest', m: m.id }); } } else if (!m.chamber.count) this.keep = 32;
     // Look around: sweep the searchlight, or stare at what it is after
     const look = m.heat.look ??= V(0, 0, 0);
     if (this.mode === 'patrol' || (this.mode === 'hunt' && !best)) { const c = this.mode === 'hunt' && this.last && flat(this.last, l.pos) < 80 ? this.last : null, a = l.yaw + Math.sin(this.scan * .55) * .95, r = 46 + 20 * Math.sin(this.scan * .37); if (c) look.set(c.x + Math.sin(this.scan * .9) * 11, 0, c.z + Math.cos(this.scan * .7) * 11); else look.set(l.pos.x + Math.sin(a) * r, 0, l.pos.z + Math.cos(a) * r); }
-    else if (this.mode === 'attack') look.copy(this.aim); else if (this.mode === 'probe') look.copy(m.probe.pos).setY(0); else if (best) look.copy(best.pos);
-    m.lookAt(look); if (this.mode !== 'attack') m.heat.aim.lerp(look, 1 - Math.exp(-2 * dt));
+    else if (this.mode === 'duel') look.copy(this.foe.loco.hub); else if (this.mode === 'attack') look.copy(this.aim); else if (this.mode === 'probe') look.copy(m.probe.pos).setY(0); else if (best) look.copy(best.pos);
+    m.lookAt(look); if (this.mode !== 'attack' && this.mode !== 'duel') m.heat.aim.lerp(look, 1 - Math.exp(-2 * dt));
   }
 
   walkTo(p, stop, pace) {
@@ -74,6 +76,11 @@ export class Brain {
     if (!b.gone && !b.caged && !b.held && this.town.sees(m.eye, V(b.pos.x, b.pos.y + .3, b.pos.z))) this.last = b.pos.clone();
     if (this.hot > 1.3) { const d = V().subVectors(this.last, this.aim).setY(0), s = 5.1 * this.r.skill * dt; this.aim.add(d.clampLength(0, s)); this.aim.y = this.town.heightAt(this.aim.x, this.aim.z); m.fire = [true, true]; }
     m.heat.aim.copy(this.aim); if (flat(this.last, m.loco.pos) > 75) this.walkTo(this.last, 60, .5);
+  }
+  // Fight another tripod: keep a distance, fire in bursts, sway off target
+  duel(dt) {
+    const m = this.m, f = this.foe, d = flat(f.loco.hub, m.loco.pos), s = this.scan; this.walkTo(f.loco.pos, 62, .8); if (this.t < -3.6) this.t = 2.6 / this.r.skill;
+    const off = 11 / this.r.skill; m.heat.aim.lerp(V(f.loco.hub.x + Math.sin(s * 1.3) * off, f.loco.hub.y + 3 + Math.sin(s * 1.9) * off, f.loco.hub.z + Math.cos(s * 1.1) * off), 1 - Math.exp(-5 * dt)); if (this.t < 0 && d < 140) m.fire = [true, true];
   }
   sendProbe(b, house = null) {
     const m = this.m, l = m.loco, p = m.probe; this.mode = 'probe'; this.t = 30; this.target = b; this.house = house ?? (b && this.town.indoors(b.pos)); this.stage = 0; this.lost = 0; this.checked = 0;

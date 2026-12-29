@@ -62,7 +62,7 @@ export class Crowd {
   }
   release() {}
 
-  set(b, state) { b.state = state; b.held = state === 'held'; b.caged = state === 'caged'; b.gone = state === 'gone'; if (state !== 'held' && state !== 'caged') b.by = null; b.track.clear(); }
+  set(b, state) { b.state = state; b.held = state === 'held' || state === 'pilot'; b.caged = state === 'caged'; b.gone = state === 'gone'; if (state !== 'held' && state !== 'caged') b.by = null; b.track.clear(); }
   throw(b, x, y, z) { b.awake = true; b.vel.set(x, y, z); b.spin.set(z * .7, 0, -x * .7); if (b.kind === 'person' && b.state !== 'ko') b.state = 'fall'; }
 
   // ---------- movement ----------
@@ -143,7 +143,7 @@ export class Crowd {
   draw(dt, eye, mine, firstPerson) {
     for (const b of this.bodies) {
       if (b.mesh) { b.mesh.visible = !b.gone; b.mesh.position.copy(b.pos); b.mesh.quaternion.copy(b.quat); continue; }
-      const m = b.man; m.root.visible = !b.gone; if (b.tag) { b.tag.sprite.visible = false; b.prop.visible = b.cone.visible = false; } if (b.gone) continue;
+      const m = b.man; m.root.visible = !b.gone && b.state !== 'pilot'; if (b.tag) { b.tag.sprite.visible = false; b.prop.visible = b.cone.visible = false; } if (b.gone || b.state === 'pilot') continue;
       const far = b.pos.distanceTo(eye); if (far > 260) { m.root.visible = false; continue; }
       if (b.held || b.state === 'fall') b.stride += dt * 9; if (b.caged) b.stride += dt * (1.6 + b.i % 3 * .5);
       // People far away do not need a fresh pose every frame

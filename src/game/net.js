@@ -1,7 +1,7 @@
 // Rooms. One player's browser hosts the game and the others connect straight to it (WebRTC, through PeerJS).
 // The PeerJS service is only used to find each other by room code; the game itself has no server.
 const PREFIX = 'twotw-vr-'; export const LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ';
-export const VERSION = 1, MAX = 8;
+export const VERSION = 2, MAX = 8;
 
 function loadPeer() {
   if (window.Peer) return Promise.resolve();

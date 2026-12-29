@@ -21,10 +21,13 @@ The host's browser runs the game, so it ends if the host leaves. Browsers find e
 ## Rules
 
 - A day lasts 4.5 minutes. Survive 2, 3 or 5 days and the tripods fall sick and die.
-- Houses hold food, water and medkits. Barns and army posts hold grenades and axes.
+- Houses hold food, water and medkits. Barns and army posts hold grenades, axes and rockets. About once a day a crate with more comes down by parachute, marked with red smoke. Tripods notice it too.
 - Tripods find you more easily when you run, stand in the open or carry a light at night. Indoors, crouching or in a bush you are harder to find, but a tripod may send its probe in.
 - At no health you fall. A friend can help you up; if nobody does, you die and come back at the next dawn, if anyone is still alive then.
 - Hit a probe with an axe to free whoever it holds. In the cage, hold the take button to break out, or use a grenade to bring the whole tripod down.
+- A tripod has a shield and a hull. Two rockets wear the shield out; a grenade close to a foot drops it at once and stuns the tripod. Two more rockets on the hull bring it down.
+- Walk up to a wreck within about 40 seconds and hold the take button to climb in. The tripod gets up and is yours: its rays do not hurt people, but they do hurt other tripods, and those will come for you. Hold the take button again to climb out, which leaves the tripod as a wreck. If it is destroyed you are thrown out. Another tripod replaces the one you took.
+- Buildings break piece by piece where rays, feet, rockets and grenades hit them, and fall down once too much wall is gone. Falling pieces hurt. An axe gets through a wall in a few swings. Trees and poles fall over.
 
 ## Controls
 
@@ -35,7 +38,7 @@ The host's browser runs the game, so it ends if the host leaves. Browsers find e
 | Jump, crouch | Space, C | A, click the right stick or duck |
 | Take, help up, break out | E | Right grip |
 | Use what you hold | Click | Right trigger; swing and let go to throw |
-| Choose an item | 1 to 6, scroll | B or Y |
+| Choose an item | 1 to 7, scroll | B or Y |
 | Torch | F | X |
 | First or third person | V | |
 
@@ -49,6 +52,7 @@ The host's browser runs the game, so it ends if the host leaves. Browsers find e
 | Grab, let go (probe) | G | Left trigger |
 | Probe lights | L | A or X |
 | Harvest | H | Left grip |
+| Climb out (a tripod you took) | Hold E | Hold B or Y |
 
 For seated VR, tick **Play VR seated** in the menu, press X in the VR menu, or hold the right stick in for a second while playing. You then see from standing height while sitting, and only the right stick crouches.
 
@@ -140,10 +144,10 @@ The game, in `src/game/`:
 - `main.js`: starts everything; input, camera, network messages and drawing.
 - `rules.js`: day and night, damage, supplies, winning and losing. Only the host runs it. Difficulty is in `LEVELS`.
 - `brain.js`: how the computer's tripods search and attack.
-- `machine.js`: one tripod in the game: walking, rays, probe, cages.
+- `machine.js`: one tripod in the game: walking, rays, probe, cages, shield and hull, getting back up.
 - `crowd.js`: players, townspeople and cars.
 - `survivor.js`: your own health, hunger and items.
-- `town.js`: the town. `items.js`: supplies. `sky.js`: time of day and storms. `smoke.js`: smoke and dust. `sound.js`: all sounds, made in code. `hud.js`: on-screen text.
+- `town.js`: the town, and which pieces of a building hold up which. `debris.js`: flying and falling pieces. `supply.js`: parachute crates. `items.js`: supplies. `sky.js`: time of day and storms. `smoke.js`: smoke and dust. `sound.js`: all sounds, made in code. `hud.js`: on-screen text.
 - `net.js`: rooms and connections.
 
 Shared with the test map:

@@ -11,7 +11,8 @@ import { Track, round } from './net.js';
 import { LIMIT, terrain } from './town.js';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
-const DEEP = 74, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const DEEP = 74, WAKE = 5; export const WRECK = 45; // seconds it takes to get up, and that a wreck can be entered
+const  wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // The probe, able to go through doorways
 class TownProbe extends Probe {
@@ -55,7 +56,7 @@ export class Machine {
   constructor(scene, town, crowd, id, smoke) {
     this.id = id; this.smoke = smoke; this.town = town; this.crowd = crowd; this.loco = new Locomotion(town.heightAt, LIMIT); this.tripod = new Tripod(scene, town.heightAt);
     this.tripod.head.remove(this.tripod.spot, this.tripod.spot.target); // lamps are shared, see main.js
-    this.heat = new HeatRay(scene, town.heightAt, crowd, this.tripod); this.heat.wide = 1.3; this.probe = new TownProbe(scene, town, crowd); this.chamber = new Chamber(scene, town.heightAt, crowd, this.tripod, this.heat);
+    this.heat = new HeatRay(scene, town.heightAt, { along: (a, b, w) => crowd.along(a, b, w).filter(o => !(this.tame && o.kind === 'person')), burn: (b, d) => crowd.burn(b, d) }, this.tripod); this.heat.wide = 1.3; this.probe = new TownProbe(scene, town, crowd); this.chamber = new Chamber(scene, town.heightAt, crowd, this.tripod, this.heat);
     this.chamber.weed.castShadow = false; this.meshes = [this.tripod.root, ...this.tripod.legs.flatMap(g => [g.s, g.tube.mesh, ...g.toes.flatMap(t => [t.t.mesh, t.p])])]; this.track = new Track([3]);
     this.shield = new THREE.Mesh(new THREE.SphereGeometry(15, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: { value: 0 }, time: { value: 0 } },
       vertexShader: 'varying vec3 n, v, p; void main(){ p = position; n = normalMatrix * normal; vec4 q = modelViewMatrix * vec4(position, 1.); v = -q.xyz; gl_Position = projectionMatrix * q; }',
@@ -67,7 +68,7 @@ export class Machine {
     this.eye = V(0, 0, 0); this.off();
   }
 
-  off() { this.active = false; this.driver = null; this.dead = 0; this.sink = 0; this.stun = 0; this.fire = [false, false]; this.head = [0, .1]; this.shieldOn = 0; this.probe.held = null; if (this.probe.state !== 'docked') this.probe.dock(); this.probe.inside = null; this.track.clear(); this.heat.clear(); this.show(false); }
+  off() { this.active = false; this.driver = null; this.tame = false; this.hp = 100; this.guard = 100; this.quiet = 9; this.wake = 0; this.why = ''; this.crashed = false; this.dead = 0; this.sink = 0; this.stun = 0; this.fire = [false, false]; this.head = [0, .1]; this.shieldOn = 0; this.probe.held = null; if (this.probe.state !== 'docked') this.probe.dock(); this.probe.inside = null; this.track.clear(); this.heat.clear(); this.show(false); }
   show(on) { for (const m of this.meshes) m.visible = on; if (!on) { this.heat.pose(false); this.chamber.arm.mesh.visible = false; this.shield.visible = false; } this.shown = on; }
 
   // Comes up out of the ground
@@ -75,8 +76,11 @@ export class Machine {
     this.off(); const l = this.loco; l.reset(); l.pos.set(x, 0, z); l.yaw = yaw; for (const g of l.legs) { l.home(g, g.foot); g.foot.y = this.town.heightAt(g.foot.x, g.foot.z); } l.pos.y = 52 + terrain(x, z); l.solve();
     this.active = true; this.driver = driver; this.sink = DEEP; this.rise = 0; this.chamber.slots.fill(null); this.chamber.job = null; this.show(true); this.heat.aim.set(x + Math.sin(yaw) * 60, 0, z + Math.cos(yaw) * 60);
   }
-  get busy() { return this.sink > .5 || this.dead > 0 || this.stun > 0; }
-  kill() { if (this.dead) return; this.dead = .001; this.fire = [false, false]; if (this.probe.state !== 'docked') this.probe.dock(); this.from = this.loco.pos.y; }
+  get busy() { return this.sink > .5 || this.dead > 0 || this.stun > 0 || this.wake > 0; }
+  get open() { return this.active && this.dead > 3 && this.dead < WRECK && this.why !== 'sick'; } // a wreck someone can climb into
+  // A survivor takes over a wreck: it gets back up and fights for them
+  board(id) { this.sink = 0; this.dead = 0; this.crashed = false; this.driver = id; this.tame = true; this.hp = 70; this.guard = 40; this.quiet = 0; this.stun = 0; this.wake = .001; this.track.clear(); const l = this.loco; this.low = l.pos.y; this.tip = [l.pitch, l.roll]; l.vel.set(0, 0, 0); l.hubVel = 0; l.crouch = 0; for (const g of l.legs) { g.swing = -1; g.planted = true; } }
+  kill(why = '') { if (this.dead) return; this.why = why; this.driver = null; this.tame = false; this.wake = 0; this.dead = .001; this.fire = [false, false]; if (this.probe.state !== 'docked') this.probe.dock(); this.from = this.loco.pos.y; }
 
   // Turn the arms and head to a point
   aimAt(p) { this.heat.aim.copy(p); this.lookAt(p); }
@@ -89,12 +93,18 @@ export class Machine {
     if (this.dead) {
       this.dead += dt; const k = smoothstep(this.dead, 0, 2.6); l.pos.y = lerp(this.from, terrain(l.pos.x, l.pos.z) + 9, k * k); l.pitch = lerp(0, .42, k); l.roll = lerp(0, .5, k); l.sway.set(0, 0, 0); for (const g of l.legs) { g.planted = true; g.foot.y = this.town.heightAt(g.foot.x, g.foot.z); } l.solve();
       if (this.dead < 26 && Math.random() < dt * (this.dead < 7 ? 12 : 4)) { const p = l.hub.clone().add(V(Math.random() * 8 - 4, 3, Math.random() * 8 - 4)); this.smoke.puff(p, 1, { wide: 3, size: 6, life: 5, rise: 3.4, shade: .08, dense: .7 }); if (this.dead < 7) this.heat.spray(p, 3, { wide: 3, speed: 7, size: .22, life: 1, hot: true }); }
+      if (this.open) this.shieldOn = .22 + .12 * Math.sin(this.dead * 3);
+    } else if (this.wake > 0 && mine) {
+      this.wake += dt; const k = smoothstep(this.wake, 0, WAKE); l.pos.y = lerp(this.low, terrain(l.pos.x, l.pos.z) + 52, k); l.pitch = lerp(this.tip[0], 0, k); l.roll = lerp(this.tip[1], 0, k); l.sway.set(0, 0, 0); l.solve(); if (this.wake >= WAKE) this.wake = 0;
     } else if (mine) {
       if (this.sink > 0) { this.rise += dt; this.sink = DEEP * (1 - smoothstep(this.rise, 1.5, 9.5)); if (this.sink < .05) this.sink = 0; l.update(dt, V(0, 0, 0), false, false); }
       else l.update(dt, this.stun > 0 ? V(0, 0, 0) : move, run, crouch || this.stun > 0);
-    } else this.follow(dt);
+      // When what a foot stood on breaks, the foot drops
+      if (!this.sink) for (const g of l.legs) if (g.planted) { const y = this.town.heightAt(g.foot.x, g.foot.z); if (g.foot.y > y + .1) g.foot.y = Math.max(y, g.foot.y - 22 * dt); }
+    } else { this.follow(dt); if (this.wake > 0 && (this.wake += dt) > WAKE) this.wake = 0; }
     if (this.sink > 0) { if (mine) this.shift(-this.sink); if (Math.random() < dt * 14) { const a = Math.random() * 6.28, r = 4 + Math.random() * 7, p = V(l.pos.x + Math.sin(a) * r, terrain(l.pos.x, l.pos.z) + .5, l.pos.z + Math.cos(a) * r); this.smoke.puff(p, 1, { wide: 3, size: 6, life: 4, rise: 2.6, speed: 4, shade: .42, dense: .75 }); this.heat.spray(p, 3, { wide: 3, speed: 9, size: .3, life: 1.6 }); } }
-    this.heat.update(dt, this.fire, !this.busy); this.chamber.update(dt, l); this.probe.carry(dt);
+    if (!this.dead && this.hp < 45 && Math.random() < dt * 5) this.smoke.puff(l.hub, 1, { wide: 5, size: 5, life: 4, rise: 3, shade: .1, dense: .55 });
+    this.heat.update(dt, this.fire, !this.busy); for (const r of this.heat.rays) if (r.foe && r.on > .6 && r.foe.guard > 0) r.foe.shieldOn = Math.max(r.foe.shieldOn, .8); this.chamber.update(dt, l); this.probe.carry(dt);
     this.probe.inside = this.probe.active ? this.town.indoors(this.probe.pos) : null; this.shieldOn = Math.max(0, this.shieldOn - dt * 1.2);
     this.eye.copy(l.hub).add(V(Math.sin(l.yaw) * 7, 5.5, Math.cos(l.yaw) * 7));
   }
