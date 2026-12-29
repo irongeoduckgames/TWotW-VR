@@ -32,7 +32,7 @@ const LAMP = 9000, lamps = [0, 1].map(() => new THREE.SpotLight(0xdfeaff, 0, 190
 
 // ---------- state ----------
 let state = 'menu', mode = 'watch', net = null, rules = null, myId = 0, list = [], set = { days: 3, level: 'normal' }, driver = null, time = 0, alerts = {}, ended = null, me = crowd.byId.get(0), clock = 0, watching = null, room = '';
-const hud = new Hud(camera), thrown = [], view = { yaw: 0, look: 0, pitch: .55, dist: 98, run: false, crouch: false, first: store.get('first') !== '0' };
+const hud = new Hud(camera), thrown = [], view = { yaw: 0, look: 0, pitch: .55, dist: 98, run: false, crouch: false, first: store.get('first') !== '0', seated: store.get('seated') === '1' };
 const others = () => crowd.players.filter(b => b !== me);
 const self = new Survivor({ ask, say: (t, s) => hud.say(t, s), sound, buzz: (a, b) => vr.buzz(a, b), mates: () => others().some(b => !b.gone && b.state !== 'ko') });
 const myMachine = () => driver === myId && state === 'play' && machines[0].active && machines[0].driver === myId ? machines[0] : null;
@@ -213,13 +213,19 @@ const invited = Net.cleanCode(new URLSearchParams(location.search).get('join') ?
 const vr = setupVR({
   renderer, scene, camera, sun: sky.sun, spots: [...lamps, torch], button: $('vr'),
   onStart: () => { keys.clear(); sound.start(); }, onButton: (k, down) => {
-    if (!down) { if (k === 'R1' || k === 'L0') vrTake = false; if (k === 'R0' && mode === 'human' && arm.ready) { arm.ready = false; useIt(arm.vel.length() > 1.6 ? arm.vel.clone().multiplyScalar(1.9) : undefined); } return; }
+    if (k === 'R3') stickHeld = 0; if (!down) { if (k === 'R1' || k === 'L0') vrTake = false; if (k === 'R0' && mode === 'human' && arm.ready) { arm.ready = false; useIt(arm.vel.length() > 1.6 ? arm.vel.clone().multiplyScalar(1.9) : undefined); } return; }
+    if (k === 'R3' && mode !== 'tripod' && mode !== 'probe') stickHeld = performance.now();
+    if (state !== 'play' && k === 'L4') { setSeated(!view.seated); return; }
     if (state === 'menu') { if (k === 'R4') startSolo(); return; } if (state === 'lobby') { if (k === 'R4' && net?.host) hostRound(); return; } if (state === 'over') { if (k === 'R4') again(); return; }
-    if (mode === 'human') { if (k === 'R4') jumping = true; else if (k === 'L4') TAPS.torch(); else if (k === 'R5') self.next(); else if (k === 'L5') self.next(-1); else if (k === 'R1' || k === 'L0') { vrTake = pressed = true; } else if (k === 'R0') { if (['grenade', 'flare'].includes(self.item)) arm.ready = true; else useIt(); } }
+    if (mode === 'human') { if (k === 'R3') view.crouch = !view.crouch; else if (k === 'R4') { if (view.crouch) view.crouch = false; else jumping = true; } else if (k === 'L4') TAPS.torch(); else if (k === 'R5') self.next(); else if (k === 'L5') self.next(-1); else if (k === 'R1' || k === 'L0') { vrTake = pressed = true; } else if (k === 'R0') { if (['grenade', 'flare'].includes(self.item)) arm.ready = true; else useIt(); } }
     else if (mode === 'tripod') { if (k === 'R1') doProbe(); else if (k === 'L1') TAPS.harvest(); else if (k === 'R4' || k === 'L4') view.crouch = !view.crouch; }
     else if (mode === 'probe') { if (k === 'R0') doProbe(); else if (k === 'L0') doGrab(); else if (k === 'R4' || k === 'L4') TAPS.torch(); }
   },
 });
+// Seated: you see from standing height, and lowering your head does not crouch you. The right stick's click does.
+function setSeated(v) { view.seated = $('seated').checked = v; store.set('seated', v ? '1' : '0'); vr.recentre(); cards = ''; hud.say(v ? 'Seated. Click the right stick to crouch' : 'Standing. Duck, or click the right stick, to crouch', 4); }
+$('seated').checked = view.seated; $('seated').addEventListener('change', () => { view.seated = $('seated').checked; store.set('seated', view.seated ? '1' : '0'); });
+let stickHeld = 0;
 const arm = { ready: false, vel: V(0, 0, 0), last: null, cool: 0 };
 
 // Mouse: on foot it is captured and turns your head. Elsewhere, drag to look.
@@ -244,6 +250,9 @@ function step(dt) {
   clock += dt; if (playing()) time = rules ? rules.time : time + dt; else if (rules && state === 'menu') time = DAY * .28; const S = !quiet();
   if (on('KeyQ')) view.yaw += 1.6 * dt; if (on('ArrowLeft') && mode === 'human') view.yaw += 1.8 * dt; if (on('ArrowRight') && mode === 'human') view.yaw -= 1.8 * dt;
   const f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') + stick.y + vr.move.y, s = on('KeyD') - on('KeyA') + (mode === 'human' ? 0 : on('ArrowRight') - on('ArrowLeft')) + stick.x + vr.move.x, h = vr.active ? vr.heading : view.yaw, sn = Math.sin(h), cs = Math.cos(h); move.set(sn * f - cs * s, 0, cs * f + sn * s); if (move.length() > 1) move.normalize(); if (!playing()) move.set(0, 0, 0);
+  // Holding the right stick in for a second swaps between seated and standing
+  if (stickHeld && performance.now() - stickHeld > 1000) { stickHeld = 0; if (mode === 'human' && playing()) view.crouch = !view.crouch; setSeated(!view.seated); vr.buzz(.6, 120, 'right'); }
+  if (vr.run && mode === 'human') view.crouch = false; // running stands you up
   const run = view.run || vr.run || on('ShiftLeft', 'ShiftRight') === 1;
   if (rules && state !== 'lobby') { rules.update(dt); alerts = {}; for (const b of rules.brains.values()) for (const [id, a] of b.alert) if (id < SEATS && a > (alerts[id] ?? 0)) alerts[id] = Net.round(a); }
   // You, on foot
@@ -297,7 +306,7 @@ function placeCamera(dt) {
     if (probe) { if (vr.active) vr.place(p, y); else { camera.position.copy(p); camera.lookAt(headAt.copy(p).add(lookDir)); } }
     else {
       const up = b.state === 'ko' || b.state === 'down' ? .1 : b.caged ? .3 : .78 - b.crouch * .42, free = b.state === 'walk'; eye.set(p.x, p.y + up, p.z);
-      if (vr.active) { vr.absorb(handAt); if (free) { b.pos.x += clamp(handAt.x, -.3, .3); b.pos.z += clamp(handAt.z, -.3, .3); town.push(b.pos, .3, b.pos.y - .45, b.pos.y + .5); } b.sink = free ? clamp(handAt.y, 0, .6) : 0; vr.place(eye.addScaledVector(V(Math.sin(b.dir), 0, Math.cos(b.dir)), free ? .1 : 0), y); }
+      if (vr.active) { vr.absorb(handAt, !view.seated); if (free) { b.pos.x += clamp(handAt.x, -.3, .3); b.pos.z += clamp(handAt.z, -.3, .3); town.push(b.pos, .3, b.pos.y - .45, b.pos.y + .5); } const down = b.crouch * .42; b.sink = free && !view.seated ? clamp(handAt.y, 0, Math.max(0, .75 - down)) : 0; if (free) eye.y += down - Math.min(down, Math.max(0, 1.2 - handAt.y)); /* ducking and the button together stay above the floor */ vr.place(eye.addScaledVector(V(Math.sin(b.dir), 0, Math.cos(b.dir)), free ? .1 : 0), y); }
       else {
         b.sink = 0; eye.x += Math.sin(y) * .1; eye.z += Math.cos(y) * .1; const bob = free && !b.air ? Math.min(1, b.speed / 6) * .035 : 0; eye.y += Math.abs(Math.cos(b.stride)) * bob; camera.position.copy(eye);
         if (!view.first || b.held) { camera.position.y += .15; const far = b.held || b.caged ? 7 : 3, q = V(-Math.cos(y) * .5, 0, Math.sin(y) * .5); if (far === 3) camera.position.add(q); for (let d = 0; d < far; d += .15) { headAt.copy(camera.position).addScaledVector(lookDir, -.15); if (far === 3 && town.solidAt(headAt, .18)) break; camera.position.copy(headAt); } }
@@ -352,8 +361,8 @@ function words(dt) {
   const own = myMachine(), at = clockText(), mates = playing() ? others().map(b => ({ name: b.name, text: STATE[b.gone ? 'gone' : b.state] ?? `${b.hp ?? 100}%` })) : []; let title = '';
   if (state === 'menu') title = 'Press A to play alone. To play with friends, leave VR and use the menu'; else if (state === 'lobby') title = `Room ${room}. ${list.length} here. ${net?.host ? 'Press A to start' : 'Waiting for the host'}`; else if (playing()) { if (me.used && me.state === 'ko' && !me.gone) title = `You are down. A friend can help you up (${Math.ceil(self.koLeft)} s)`; else if (mode === 'watch') title = driver === myId ? 'Your next tripod is on its way' : ended ?? ''; else if (own && mode === 'tripod') title = `Chamber ${own.chamber.count} of 8`; }
   hud.update(dt, { mode, vr: vr.active, title: vr.active || playing() ? title : '', me: mode === 'human' ? self : null, job: self.job, hold: self.hold, alert: mode === 'human' && !me.held && !me.caged ? alerts[myId] ?? 0 : 0, clock: at, mates });
-  if (!vr.active) return; const bars = ['hp', 'food', 'water'].map(k => Math.round(self[k] / 5) * 5), key = [mode, state, at, bars, self.item, self.bag[self.sel], own?.chamber.count].join(); if (key === cards) return; cards = key;
-  vr.setRows(!playing() ? [['A', state === 'menu' ? 'Play alone' : 'Start']] : mode === 'human' ? [[at.split(',')[0], at.split(', ').slice(1).join(', ')], ['Health', bars[0] + '%'], ['Food', bars[1] + '%'], ['Water', bars[2] + '%'], ['Holding', self.item ? `${ITEMS[self.item].name} x${self.bag[self.item]}` : 'Nothing'], ['Right trigger', self.item ? ITEMS[self.item].use : '-'], ['B or Y', 'Next item'], ['Right grip', 'Take, help up'], ['X', 'Torch'], ['A', 'Jump']] : mode === 'tripod' ? [[at.split(',')[0], at.split(', ').slice(1).join(', ')], ['Chamber', `${own?.chamber.count ?? 0} of 8`], ['Triggers', 'Heat rays'], ['Right grip', 'Launch probe'], ['Left grip', 'Harvest'], ['A or X', 'Crouch'], ['Hold left stick', 'Run']] : mode === 'probe' ? [['Left trigger', 'Grab / let go'], ['Right trigger', 'Return'], ['A or X', 'Lights'], ['Right stick', 'Turn, up / down']] : [['Watching', watching?.name ?? '']]);
+  if (!vr.active) return; const bars = ['hp', 'food', 'water'].map(k => Math.round(self[k] / 5) * 5), key = [mode, state, at, bars, self.item, self.bag[self.sel], own?.chamber.count, view.crouch, view.seated].join(); if (key === cards) return; cards = key;
+  vr.setRows(!playing() ? [['A', state === 'menu' ? 'Play alone' : 'Start'], ['X', view.seated ? 'Seated. Change to standing' : 'Standing. Change to seated']] : mode === 'human' ? [[at.split(',')[0], at.split(', ').slice(1).join(', ')], ['Health', bars[0] + '%'], ['Food', bars[1] + '%'], ['Water', bars[2] + '%'], ['Holding', self.item ? `${ITEMS[self.item].name} x${self.bag[self.item]}` : 'Nothing'], ['Right trigger', self.item ? ITEMS[self.item].use : '-'], ['B or Y', 'Next item'], ['Right grip', 'Take, help up'], ['X', 'Torch'], ['A', 'Jump'], ['Click right stick', view.crouch ? 'Stand up' : 'Crouch'], ['Hold right stick', view.seated ? 'Play standing' : 'Play seated']] : mode === 'tripod' ? [[at.split(',')[0], at.split(', ').slice(1).join(', ')], ['Chamber', `${own?.chamber.count ?? 0} of 8`], ['Triggers', 'Heat rays'], ['Right grip', 'Launch probe'], ['Left grip', 'Harvest'], ['A or X', 'Crouch'], ['Hold left stick', 'Run']] : mode === 'probe' ? [['Left trigger', 'Grab / let go'], ['Right trigger', 'Return'], ['A or X', 'Lights'], ['Right stick', 'Turn, up / down']] : [['Watching', watching?.name ?? '']]);
 }
 
 // ---------- loop ----------

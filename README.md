@@ -32,7 +32,7 @@ The host's browser runs the game, so it ends if the host leaves. Browsers find e
 | --- | --- | --- |
 | Walk, run | W A S D, Shift | Left stick, hold it in |
 | Look | Mouse | Head, right stick |
-| Jump, crouch | Space, C | A, duck |
+| Jump, crouch | Space, C | A, click the right stick or duck |
 | Take, help up, break out | E | Right grip |
 | Use what you hold | Click | Right trigger; swing and let go to throw |
 | Choose an item | 1 to 6, scroll | B or Y |
@@ -49,6 +49,8 @@ The host's browser runs the game, so it ends if the host leaves. Browsers find e
 | Grab, let go (probe) | G | Left trigger |
 | Probe lights | L | A or X |
 | Harvest | H | Left grip |
+
+For seated VR, tick **Play VR seated** in the menu, press X in the VR menu, or hold the right stick in for a second while playing. You then see from standing height while sitting, and only the right stick crouches.
 
 M mutes the sound. Touch screens get an on-screen stick and buttons.
 

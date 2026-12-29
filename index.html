@@ -22,7 +22,7 @@ button[aria-pressed=true] { background: var(--ink); color: #1b1a18; }
 .sheet { position: fixed; inset: 0; overflow: auto; padding: clamp(20px, 5vw, 64px); background: linear-gradient(90deg, #12110fe8 0, #12110fb0 420px, #12110f00 760px); z-index: 4; }
 .sheet > div { width: min(400px, 100%); display: grid; gap: 14px; }
 h1 { font: 700 clamp(34px, 6vw, 54px)/1.02 Georgia, 'Times New Roman', serif; margin: 0 0 4px; text-wrap: balance; } h2 { font: 700 30px/1.1 Georgia, serif; margin: 0; }
-.sheet p { margin: 0; color: var(--dim); } .sheet label { display: grid; gap: 4px; font-size: 14px; color: var(--dim); } .sheet label > * { color: var(--ink); font-size: 16px; width: 100%; }
+.sheet p { margin: 0; color: var(--dim); } .sheet label { display: grid; gap: 4px; font-size: 14px; color: var(--dim); } .sheet label.check { grid-template-columns: 22px auto; align-items: center; gap: 10px; min-height: 40px; font-size: 16px; color: var(--ink); } .sheet label.check[hidden] { display: none; } .sheet label.check input { width: 22px; height: 22px; accent-color: #d8483b; } .sheet label:not(.check) > * { color: var(--ink); font-size: 16px; width: 100%; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .join { display: grid; grid-template-columns: 1fr auto; gap: 10px; } #code { text-transform: uppercase; letter-spacing: .14em; }
 #roomcode { font: 700 44px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; user-select: text; -webkit-user-select: text; } #people { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } #people li { display: flex; justify-content: space-between; padding: 9px 12px; background: #2a2824cc; border-radius: 6px; } #people small { color: var(--dim); font-size: 14px; }
 .sheet .error { color: #ffb0a4; } .sheet a { color: var(--ink); } .foot { font-size: 13px; }
@@ -61,6 +61,7 @@ body:not([data-state=play]) #hud { display: none; }
     <label>Length <select id="days"><option value="2">2 days (9 min)</option><option value="3" selected>3 days (14 min)</option><option value="5">5 days (23 min)</option></select></label>
     <label>Difficulty <select id="level"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>
   </div>
+  <label id="seatedrow" class="check" hidden><input id="seated" type="checkbox"> Play VR seated</label>
   <label>Play as <select id="role"><option value="survivor" selected>Survivor</option><option value="tripod">Tripod</option></select></label>
   <button id="solo" class="main" type="button">Play alone</button>
   <button id="host" type="button">Host a game</button>
@@ -69,7 +70,7 @@ body:not([data-state=play]) #hud { display: none; }
   <details><summary>How to play</summary>
     <p style="margin-top:10px">Houses hold food, water and medkits. Army posts and barns hold grenades and axes. You are hard to see indoors, crouched, or in a bush, and easy to see with a torch at night. When the heat ray starts, run sideways. If a probe catches a friend, hit it with an axe. If you are caged, use a grenade, or hold the take button to break out. The dead come back at dawn if anyone is still standing.</p>
     <dl><dt>W A S D</dt><dd>Walk</dd><dt>Shift, Space, C</dt><dd>Run, jump, crouch</dd><dt>E</dt><dd>Take, help up, break out</dd><dt>Click</dt><dd>Use what you hold</dd><dt>1 to 6, scroll</dt><dd>Choose an item</dd><dt>F, V</dt><dd>Torch, first person</dd></dl>
-    <dl><dt>VR</dt><dd>Left stick walks, hold it in to run. Right grip takes, right trigger uses. To throw, swing your arm and let go of the trigger. A jumps, B next item, X torch.</dd></dl>
+    <dl><dt>VR</dt><dd>Left stick walks, hold it in to run. Right grip takes, right trigger uses. To throw, swing your arm and let go of the trigger. A jumps, B next item, X torch. Click the right stick to crouch, or duck. Hold it in for a second to swap between seated and standing.</dd></dl>
   </details>
   <p class="foot">Multiplayer uses the free PeerJS service to connect players directly, so players' browsers can see each other's IP addresses. Play with people you trust.</p>
   <p class="foot"><a href="./sandbox.html">Open the test map</a>. Tripod based on “Tripod 2005 Remake” by rwarxdbiches, people use “Prisma 3D default human rig” by blackGuy (both CC BY 4.0).</p>

@@ -88,7 +88,7 @@ export class Brain {
     const home = () => { const o = this.town.indoors(p.pos); if (o) { const at = flat(p.pos, o.step) > 1.1 && !this.leaving ? o.step : o.out; if (p.seek(dt, at, 6, l) < 1) this.leaving = true; } else { this.leaving = false; p.goBack(); } };
     if (this.stage === 9 || this.t < 0 || p.held) return home(); this.leaving = false;
     // Look for the nearest person it can see
-    let seen = null, near = 11; for (const b of R.prey()) { const d = b.pos.distanceTo(p.pos); if (d > near) continue; const f = V().subVectors(b.pos, p.pos).normalize(); if (d > 3 && f.dot(p.dir) < .35) continue; if (this.town.cover(b.pos, b.crouch > .5 ? 1 : 0) < .2 && d > 2.6) continue; if (!this.town.sees(p.pos, b.pos)) continue; near = d; seen = b; }
+    let seen = null, near = 11; for (const b of R.prey()) { const d = b.pos.distanceTo(p.pos); if (d > near) continue; const f = V().subVectors(b.pos, p.pos).normalize(); if (d > 3 && f.dot(p.dir) < .35) continue; if (this.town.cover(b.pos, b.crouch > .5 || b.sink > .25 ? 1 : 0) < .2 && d > 2.6) continue; if (!this.town.sees(p.pos, b.pos)) continue; near = d; seen = b; }
     if (seen) { this.target = seen; this.last = seen.pos.clone(); this.lost = 0; p.grabbing = near < 4.2; const at = this.town.indoors(seen.pos), here = this.town.indoors(p.pos); if (!at || at === here) { p.seek(dt, V(seen.pos.x, seen.pos.y + .5, seen.pos.z), 7.4, l); if (near < 2.1 && R.grab(m, seen)) this.t = 20; return; } this.house = at; }
     else p.grabbing = false;
     this.lost += dt; const o = this.house;

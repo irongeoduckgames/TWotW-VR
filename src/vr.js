@@ -10,7 +10,7 @@ const DEAD = .18, TURN = 1.5; // turning speed in radians per second
 export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, onStart, onButton }) {
   const xr = renderer.xr, rig = new THREE.Group();
   const vr = { active: false, rig, move: new THREE.Vector2(), lift: 0, run: false, fire: [false, false], heading: 0, pitch: 0, aimFrom: new THREE.Vector3(), aimDir: new THREE.Vector3(0, 0, 1),
-    poll, place, setMode, setCount, hand, absorb, buzz, setRows, hands: {}, lightScale: 1 };
+    poll, place, setMode, setCount, hand, absorb, buzz, setRows, recentre: settle, hands: {}, lightScale: 1 };
   scene.add(rig);
   xr.enabled = true;
   xr.setReferenceSpaceType('local'); // the start position of the head becomes the camera spot
@@ -34,7 +34,9 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   rig.add(card);
 
   let session = null, before = null, held = {};
-  const buttons = {}, recentre = new THREE.Vector3();
+  const buttons = {}, recentre = new THREE.Vector3(); let settling = 0;
+  // Make wherever the head is now the player's normal position, once the headset has reported it
+  function settle() { settling = 3; }
 
   button.addEventListener('click', async () => {
     if (session) return session.end();
@@ -42,14 +44,15 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
       const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
       s.addEventListener('end', stop);
       session = s; start();
-      await xr.setSession(s);
+      await xr.setSession(s); settle();
+      xr.getReferenceSpace()?.addEventListener?.('reset', settle); // the headset's own recentre button
     } catch (e) {
       console.warn('VR did not start:', e);
       if (session) session.end().catch(() => {});
       button.textContent = 'VR did not start. Try again';
     }
   });
-  navigator.xr?.isSessionSupported('immersive-vr').then(ok => { button.hidden = !ok; }).catch(() => {});
+  navigator.xr?.isSessionSupported('immersive-vr').then(ok => { button.hidden = !ok; const row = document.getElementById('seatedrow'); if (row) row.hidden = !ok; }).catch(() => {});
 
   function start() {
     before = { near: camera.near, far: camera.far, fogNear: scene.fog.near, fogFar: scene.fog.far, dist: spots.map(l => l.distance) };
@@ -82,7 +85,9 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   function hand(side, out) { const g = hands[side]; if (!vr.active || !g?.visible) return false; g.getWorldPosition(out); return true; }
   // How far the player's real head has moved since last time. Sideways steps move the person along;
   // y is how much lower the head is than at the start, for crouching.
-  function absorb(out) {
+  // grow: if the player has got up from a chair, take the new height as normal.
+  function absorb(out, grow) {
+    if (grow && camera.position.y > recentre.y + .12) recentre.y += (camera.position.y - .1 - recentre.y) * .06;
     out.copy(camera.position).sub(recentre); const low = Math.max(0, -out.y);
     recentre.x = camera.position.x; recentre.z = camera.position.z;
     out.y = 0; out.applyEuler(rig.rotation); out.y = low; return out;
@@ -110,6 +115,7 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   // Read the controllers once per frame. view is the shared camera state from main.js.
   function poll(dt, view) {
     if (!session) return;
+    if (settling && xr.isPresenting && !--settling && mode !== 'tripod') recentre.copy(camera.position);
     vr.move.set(0, 0); vr.lift = 0; vr.run = false; vr.fire = [false, false]; let pulled = false;
     for (const k of ['launch', 'ax', 'by', 'grab', 'harvest', 'swap']) buttons[k] = false;
     for (const src of session.inputSources) {
