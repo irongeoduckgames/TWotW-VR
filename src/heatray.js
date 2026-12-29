@@ -20,7 +20,7 @@ export function trace(heightAt, from, dir, out, far = FAR) {
 export class HeatRay {
   constructor(scene, heightAt, props, tripod) {
     this.h = heightAt; this.props = props; this.tripod = tripod; this.time = 0;
-    this.aim = V(0, 0, 60); this.armed = 0;
+    this.aim = V(0, 0, 60); this.armed = 0; this.wide = 2;
     const beam = (color, opacity, blending = THREE.NormalBlending) => new THREE.MeshBasicMaterial({ color: new THREE.Color(...color), transparent: true, opacity, blending, depthWrite: false, fog: false });
     const tube = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).translate(0, .5, 0).rotateX(Math.PI / 2), flare = new THREE.SphereGeometry(1, 16, 12);
     const core = beam([2.4, 3.1, 3.6], .96), halo = beam([.08, .42, 1.5], .42), burst = beam([1.9, .55, .08], .5);
@@ -93,7 +93,7 @@ export class HeatRay {
       if (r.on < .6 || !ready || !firing[i]) return;
       const dir = V().subVectors(this.aim, r.from).normalize(); r.solid = trace(this.h, r.from, dir, r.hit, 700);
       // Burn everything the beam passes through
-      for (const b of this.props.along(r.from, r.hit, 2)) {
+      for (const b of this.props.along(r.from, r.hit, this.wide)) {
         const what = this.props.burn(b, dir);
         if (what === 'ash') this.spray(b.pos, 26, { wide: .5, tall: 1.6, speed: 1.3, up: .8, size: .07, life: 2.6, hot: false, float: .9 });
         if (what === 'blast') { this.spray(b.pos, 34, { wide: 1, speed: 11, size: .2, life: .9, hot: true }); this.spray(b.pos, 14, { wide: 1.4, speed: 3, size: .42, life: 2, hot: false, float: .8 }); }

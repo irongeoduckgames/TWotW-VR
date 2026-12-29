@@ -34,7 +34,8 @@ export class Chamber {
 
   clear() {
     this.slots.fill(null); this.job = null; this.harvested = 0; this.arm.mesh.visible = false;
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0); this.plants.forEach((p, i) => { p.age = -1; this.weed.setMatrixAt(i, zero); }); this.weed.instanceMatrix.needsUpdate = true;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0); this.plants.forEach((p, i) => { p.age = -1; p.live = false; this.weed.setMatrixAt(i, zero); }); this.weed.count = 0; // only planted ones are drawn
+    this.weed.instanceMatrix.needsUpdate = true;
   }
 
   add(b) { const i = this.slots.indexOf(null); if (i < 0) return false; this.slots[i] = b; b.held = false; b.awake = false; b.caged = true; b.state = 'caged'; return true; }
@@ -56,7 +57,7 @@ export class Chamber {
         j.done = true; this.slots[j.i] = null; this.harvested++; Object.assign(j.b, { caged: false, gone: true, timer: 14, shrink: 1 });
         for (let n = 0; n < PER; n++) {
           const a = Math.random() * 6.28, r = 3 + Math.sqrt(Math.random()) * 13, x = loco.pos.x + Math.sin(a) * r, z = loco.pos.z + Math.cos(a) * r, p = this.plants[this.nextPlant = (this.nextPlant + 1) % WEEDS];
-          p.at.set(x, this.h(x, z) - .03, z); p.size = .8 + Math.random() * 1.5; p.age = -3 - Math.random() * 2.5; p.live = true; p.q.setFromAxisAngle(UP, Math.random() * 6.28);
+          this.weed.count = Math.max(this.weed.count, this.nextPlant + 1); p.at.set(x, this.h(x, z) - .03, z); p.size = .8 + Math.random() * 1.5; p.age = -3 - Math.random() * 2.5; p.live = true; p.q.setFromAxisAngle(UP, Math.random() * 6.28);
         }
       }
       if (j.t > 2 && j.t < 3.6) this.heat.spray(this.head.localToWorld(V(0, INTAKE.y - 1.6, INTAKE.z)), 3, { wide: 1.6, speed: 3.2, up: -.4, size: .3, life: 3.4, tint: 0x8c0f0c });

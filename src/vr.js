@@ -7,10 +7,10 @@ import * as THREE from 'three';
 export const SCALE = 12;
 const DEAD = .18, TURN = 1.5; // turning speed in radians per second
 
-export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, onStart }) {
+export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, onStart, onButton }) {
   const xr = renderer.xr, rig = new THREE.Group();
   const vr = { active: false, rig, move: new THREE.Vector2(), lift: 0, run: false, fire: [false, false], heading: 0, pitch: 0, aimFrom: new THREE.Vector3(), aimDir: new THREE.Vector3(0, 0, 1),
-    poll, place, setMode, setCount, hand, absorb, buzz, lightScale: 1 };
+    poll, place, setMode, setCount, hand, absorb, buzz, setRows, hands: {}, lightScale: 1 };
   scene.add(rig);
   xr.enabled = true;
   xr.setReferenceSpaceType('local'); // the start position of the head becomes the camera spot
@@ -18,7 +18,7 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   // Hand-held controllers, with a card of controls above the left one
   const head = new THREE.Vector3();
   const mat = new THREE.MeshStandardMaterial({ color: 0x2b2a28, roughness: .5 });
-  const card = controlsCard(); let cardHand = null, aimHand = null, mode = 'tripod', count = 0, latched = false; const bodies = [], hands = {};
+  const card = controlsCard(); let cardHand = null, aimHand = null, mode = 'tripod', count = 0, latched = false; const bodies = [], hands = vr.hands; let rows = null;
   for (let i = 0; i < 2; i++) {
     const grip = xr.getControllerGrip(i), body = new THREE.Mesh(new THREE.CapsuleGeometry(.014, .07, 4, 10).rotateX(Math.PI / 2 - .5), mat);
     bodies.push(body); grip.visible = false; grip.add(body); rig.add(grip);
@@ -64,7 +64,7 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   // the scale, so fog and searchlights must match it.
   function setMode(next) {
     latched = true; // a trigger still held from before must be let go first
-    mode = next; const life = mode !== 'tripod'; card.userData.draw(mode, count);
+    mode = next; const life = mode !== 'tripod'; card.userData.draw(mode, count, rows);
     for (const b of bodies) b.visible = mode !== 'human'; // your own hands take their place
     if (!vr.active) return;
     const k = life ? 1 : SCALE;
@@ -75,6 +75,8 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
     // The view starts exactly at the player's eyes, wherever they are sitting or standing
     if (life) recentre.copy(camera.position); else recentre.set(0, 0, 0);
   }
+  // Replace the card's text: pairs of [label, value]
+  function setRows(r) { rows = r; card.userData.draw(mode, count, rows); }
   function setCount(n) { count = n; card.userData.draw(mode, n); }
   // World position of a hand; false if that controller is not there
   function hand(side, out) { const g = hands[side]; if (!vr.active || !g?.visible) return false; g.getWorldPosition(out); return true; }
@@ -126,8 +128,16 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
       }
     }
     if (!pulled) latched = false;
-    for (const k in buttons) if (buttons[k] && !held[k]) onPress(k);
-    held = { ...buttons };
+    if (onButton) {
+      // Plain button changes: L or R, then the button's number (0 trigger, 1 grip, 3 stick, 4 A/X, 5 B/Y)
+      const now = {};
+      for (const src of session.inputSources) if (src.gamepad) for (const i of [0, 1, 3, 4, 5]) now[(src.handedness === 'left' ? 'L' : 'R') + i] = !!src.gamepad.buttons[i]?.pressed;
+      for (const k in now) if (now[k] !== !!held[k]) onButton(k, now[k]);
+      held = now;
+    } else {
+      for (const k in buttons) if (buttons[k] && !held[k]) onPress(k);
+      held = { ...buttons };
+    }
     // Float the card above the left hand, facing the player (controllers are held at all angles)
     card.visible = !!cardHand?.visible;
     if (card.visible) { card.position.copy(cardHand.position); card.position.y += .13; card.lookAt(camera.getWorldPosition(head)); }
@@ -154,9 +164,9 @@ function controlsCard() {
   const TRIPOD = [['Left stick', 'Walk'], ['Hold it in', 'Run'], ['Right stick', 'Turn, zoom'], ['Right hand', 'Aim'], ['Triggers', 'Heat rays'], ['Right grip', 'Launch probe'], ['Left grip', 'Harvest'], ['Click right stick', 'Play as a human'], ['A or X', 'Crouch'], ['B or Y', 'Reset']];
   const PROBE = [['Left stick', 'Fly'], ['Right stick', 'Turn, up / down'], ['Left trigger', 'Grab / let go'], ['Right trigger', 'Return'], ['A or X', 'Lights']];
   const HUMAN = [['Left stick', 'Walk'], ['Hold it in', 'Run'], ['Right stick', 'Turn'], ['A or X', 'Jump'], ['Duck', 'Crouch'], ['Click right stick', 'Be the tripod'], ['B or Y', 'Reset']];
-  const draw = (mode, count = 0) => {
+  const draw = (mode, count = 0, custom = null) => {
     g.fillStyle = '#211f1c'; g.fillRect(0, 0, 640, 400); g.fillStyle = '#f4f1ea';
-    const rows = { tripod: [...TRIPOD, ['Chamber', count + ' of 8']], probe: PROBE, human: HUMAN }[mode], gap = Math.min(45, 360 / rows.length);
+    const rows = custom ?? { tripod: [...TRIPOD, ['Chamber', count + ' of 8']], probe: PROBE, human: HUMAN }[mode], gap = Math.min(45, 360 / rows.length);
     rows.forEach(([a, b], i) => {
       g.font = '600 28px system-ui, sans-serif'; g.fillText(a, 30, 42 + i * gap);
       g.font = '28px system-ui, sans-serif'; g.fillText(b, 320, 42 + i * gap);

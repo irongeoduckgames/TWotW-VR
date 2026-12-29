@@ -1,6 +1,6 @@
 # TWotW-VR
 
-A blank test map where you play as a tripod, seen in third person, or as a person on the ground. Runs in a web browser with three.js; there is nothing to install or build.
+A survival game for 1 to 8 players, in the browser or in VR. Search the town for supplies, hide from the tripods and hold out until the last dawn, or play as a tripod and hunt the others. Made with three.js; there is nothing to install or build.
 
 ## Run it
 
@@ -10,7 +10,51 @@ Serve this folder and open http://localhost:8000 (opening `index.html` directly 
 python3 -m http.server
 ```
 
+VR and multiplayer need an `https://` page (such as GitHub Pages) or `localhost`.
+
+## Play with friends
+
+One player presses **Host a game** and shares the invite link or the 5-letter code. The others open the link or type the code. In a headset, join or host first, then press **Enter VR**. Friends can also join after the game has started.
+
+The host's browser runs the game, so it ends if the host leaves. Browsers find each other through the free [PeerJS](https://peerjs.com) service and then connect directly, which means players' browsers can see each other's IP addresses. Some strict networks block direct connections.
+
+## Rules
+
+- A day lasts 4.5 minutes. Survive 2, 3 or 5 days and the tripods fall sick and die.
+- Houses hold food, water and medkits. Barns and army posts hold grenades and axes.
+- Tripods find you more easily when you run, stand in the open or carry a light at night. Indoors, crouching or in a bush you are harder to find, but a tripod may send its probe in.
+- At no health you fall. A friend can help you up; if nobody does, you die and come back at the next dawn, if anyone is still alive then.
+- Hit a probe with an axe to free whoever it holds. In the cage, hold the take button to break out, or use a grenade to bring the whole tripod down.
+
 ## Controls
+
+| Survivor | Keyboard and mouse | VR |
+| --- | --- | --- |
+| Walk, run | W A S D, Shift | Left stick, hold it in |
+| Look | Mouse | Head, right stick |
+| Jump, crouch | Space, C | A, duck |
+| Take, help up, break out | E | Right grip |
+| Use what you hold | Click | Right trigger; swing and let go to throw |
+| Choose an item | 1 to 6, scroll | B or Y |
+| Torch | F | X |
+| First or third person | V | |
+
+| Tripod | Keyboard and mouse | VR |
+| --- | --- | --- |
+| Walk, run | W A S D, Shift | Left stick, hold it in |
+| Look, zoom | Drag, scroll | Head, right stick |
+| Heat rays | Hold G or right mouse button | Triggers |
+| Crouch | C or Space | A or X |
+| Launch probe, return | F | Right grip, right trigger |
+| Grab, let go (probe) | G | Left trigger |
+| Probe lights | L | A or X |
+| Harvest | H | Left grip |
+
+M mutes the sound. Touch screens get an on-screen stick and buttons.
+
+## Test map (`sandbox.html`)
+
+The original blank map, where you walk around as the tripod or a person.
 
 | Input | Action |
 | --- | --- |
@@ -51,7 +95,7 @@ There is a mirror ahead of the starting point to see the probe and yourself in.
 
 Touch screens get an on-screen stick and buttons.
 
-## VR
+### Test map in VR
 
 Open the game in a headset's browser (or in Chrome on a PC with a headset connected) and press **Enter VR**. The button only appears when a headset is available. You float behind the tripod and look around with your head.
 
@@ -89,8 +133,21 @@ Browsers only allow VR on `https://` pages or `localhost`, so a standalone heads
 
 ## Files
 
+The game, in `src/game/`:
+
+- `main.js`: starts everything; input, camera, network messages and drawing.
+- `rules.js`: day and night, damage, supplies, winning and losing. Only the host runs it. Difficulty is in `LEVELS`.
+- `brain.js`: how the computer's tripods search and attack.
+- `machine.js`: one tripod in the game: walking, rays, probe, cages.
+- `crowd.js`: players, townspeople and cars.
+- `survivor.js`: your own health, hunger and items.
+- `town.js`: the town. `items.js`: supplies. `sky.js`: time of day and storms. `smoke.js`: smoke and dust. `sound.js`: all sounds, made in code. `hud.js`: on-screen text.
+- `net.js`: rooms and connections.
+
+Shared with the test map:
+
 - `src/locomotion.js`: the procedural walking. Speeds, heights and step timing are in `TUNE` at the top.
-- `src/world.js`: the map. Add a `box(...)` or `ramp(...)` line and the legs will walk on it.
+- `src/world.js`: the test map. Add a `box(...)` or `ramp(...)` line and the legs will walk on it.
 - `src/tripod.js`: the tripod model, built from code.
 - `src/shell-profile.js`: head shell proportions, measured from the reference.
 - `src/probe.js`: the probe model, flying, grabbing and the blue static. Speeds and ranges are in `PROBE` at the top.
@@ -103,8 +160,8 @@ Browsers only allow VR on `https://` pages or `localhost`, so a standalone heads
 - `src/mirror.js`: the mirror.
 - `src/shapes.js`: shared model-building helpers.
 - `src/vr.js`: VR mode and controllers.
-- `src/main.js`: camera, input, lighting.
-- `lib/`: three.js r180 (MIT).
+- `src/main.js`: the test map's camera, input and lighting.
+- `lib/`: three.js r180 and PeerJS 1.5.5 (both MIT).
 
 ## Credit
 

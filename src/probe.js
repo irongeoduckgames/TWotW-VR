@@ -224,8 +224,8 @@ export class Probe {
     const a = loco.hub.clone().add(V(0, -1.6, 0)), e = b.position.clone().addScaledVector(dir, -2.1), len = a.distanceTo(e);
     const flat = V(dir.x, 0, dir.z).normalize(), c = { knee: a, p1: a.clone().add(V(0, -len * .4, 0)), p2: e.clone().addScaledVector(dir, -Math.min(9, len * .3)).add(V(0, Math.min(4, len * .1), 0)), ankle: e };
     this.tether.pts.forEach((p, i) => {
-      const t = i / this.tether.rings; curvePoint(c, t, p);
-      p.y = Math.max(p.y, this.h(p.x, p.z) + .45) + Math.sin(t * 9 - this.time * 1.6) * .35 * Math.sin(t * Math.PI);
+      const t = i / this.tether.rings; this.lay(c, t, p);
+      p.y = Math.max(p.y, this.under(p) + .45) + Math.sin(t * 9 - this.time * 1.6) * .35 * Math.sin(t * Math.PI);
     });
     this.tether.update(t => lerp(.5, .29, t) + .018 * Math.sin(t * 190), V(flat.z, 0, -flat.x));
 
@@ -245,6 +245,10 @@ export class Probe {
     const t = this.target; this.ring.visible = !!t && !this.held && this.state === 'flying';
     if (this.ring.visible) { this.ring.position.copy(t.pos); this.ring.scale.setScalar(t.r * 1.15 + .1); this.ring.lookAt(camera.getWorldPosition(V())); }
   }
+
+  // Course of the tentacle, and what it lies on. The survival game changes both around houses.
+  lay(c, t, out) { return curvePoint(c, t, out); }
+  under(p) { return this.h(p.x, p.z); }
 
   // The mirror sees the body but not the static or the target ring
   dress(on) {

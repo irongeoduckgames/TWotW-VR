@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tripod walker</title>
+<meta name="claude:search" content="A 3D third-person sandbox where you control a giant three-legged alien war machine in the style of War of the Worlds. Walk, run and crouch around a blank grid map with ramps, stairs, blocks and hills. The legs step procedurally onto whatever is underfoot. Heat rays burn people, crates and cars. A blue-lit probe on a long tentacle can be flown in first person to grab people, crates and cars. Captives go to a chamber to be harvested, and you can swap to play as a person on the ground. Works with keyboard and mouse, touch, or a VR headset.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #8e8a81; color: #f4f1ea; font: 16px/1.4 system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+canvas { display: block; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+#loading { position: fixed; inset: 0; display: grid; place-content: center; color: #26241f; }
+.keys { position: fixed; left: 16px; top: 16px; margin: 0; padding: 12px 16px; border-radius: 6px; background: #211f1ccc; display: grid; grid-template-columns: auto auto; gap: 4px 14px; font-size: 14px; pointer-events: none; }
+.keys dt { font-weight: 650; } .keys dd { margin: 0; }
+#buttons { position: fixed; right: 16px; bottom: 16px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 6px; background: #211f1ccc; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+button:hover { background: #36332eee; }
+button[aria-pressed=true] { background: #f4f1ea; color: #211f1c; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#stick { position: fixed; left: 20px; bottom: 20px; width: 128px; height: 128px; border-radius: 50%; background: #211f1c80; border: 2px solid #f4f1ea66; display: none; place-items: center; touch-action: none; }
+#stick i { width: 52px; height: 52px; border-radius: 50%; background: #f4f1eacc; pointer-events: none; }
+[data-mode=tripod] [data-in]:not([data-in~=tripod]), [data-mode=probe] [data-in]:not([data-in~=probe]), [data-mode=human] [data-in]:not([data-in~=human]) { display: none; }
+#count { position: fixed; right: 16px; top: 16px; margin: 0; padding: 10px 14px; border-radius: 6px; background: #211f1ccc; }
+button:disabled { opacity: .5; cursor: default; }
+#duck, #up, #down, #fire { touch-action: none; }
+@media (hover: none) and (pointer: coarse) { #stick { display: grid; } .keys { display: none !important; } #count { right: auto; left: 16px; } #reset { position: fixed; top: 16px; right: 16px; } #credit { display: none; } #buttons { max-width: calc(100vw - 180px); } }
+#credit { position: fixed; left: 16px; bottom: 16px; max-width: 360px; margin: 0; font-size: 13px; color: #26241f; pointer-events: none; }
+</style>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body data-mode="tripod">
+<div id="view"></div>
+<p id="loading">Loading the tripod</p>
+<dl class="keys" data-in="tripod">
+  <dt>W A S D</dt><dd>Walk</dd>
+  <dt>Shift</dt><dd>Run</dd>
+  <dt>C or Space</dt><dd>Crouch / stand</dd>
+  <dt>G or right click</dt><dd>Heat rays, at the mouse</dd>
+  <dt>F</dt><dd>Launch probe</dd>
+  <dt>H</dt><dd>Harvest a captive</dd>
+  <dt>P</dt><dd>Play as a human</dd>
+  <dt>Drag, Q / E</dt><dd>Look around</dd>
+  <dt>Scroll</dt><dd>Zoom</dd>
+  <dt>R</dt><dd>Reset</dd>
+</dl>
+<dl class="keys" data-in="probe">
+  <dt>W A S D</dt><dd>Fly</dd>
+  <dt>Space / C</dt><dd>Up / down</dd>
+  <dt>G</dt><dd>Grab / let go</dd>
+  <dt>L</dt><dd>Lights</dd>
+  <dt>F</dt><dd>Return to tripod</dd>
+  <dt>Drag, Q / E</dt><dd>Look around</dd>
+</dl>
+<dl class="keys" data-in="human">
+  <dt>W A S D</dt><dd>Walk</dd>
+  <dt>Shift</dt><dd>Run</dd>
+  <dt>Space</dt><dd>Jump</dd>
+  <dt>Hold C</dt><dd>Crouch</dd>
+  <dt>P</dt><dd>Back to the tripod</dd>
+  <dt>Drag, Q / E</dt><dd>Look around</dd>
+  <dt>R</dt><dd>Reset</dd>
+</dl>
+<p id="count" data-in="tripod">Chamber: 0 of 8</p>
+<p id="credit" data-in="tripod">Tripod based on “Tripod 2005 Remake” by rwarxdbiches, people use “Prisma 3D default human rig” by blackGuy (both CC BY 4.0)</p>
+<div id="stick" role="application" aria-label="Walk"><i></i></div>
+<div id="buttons">
+  <button id="vr" type="button" hidden>Enter VR</button>
+  <button id="reset" data-in="tripod human" type="button">Reset</button>
+  <button id="fire" data-in="tripod" type="button">Hold to fire</button>
+  <button id="launch" data-in="tripod" type="button">Probe</button>
+  <button id="harvest" data-in="tripod" type="button" disabled>Harvest</button>
+  <button id="ashuman" data-in="tripod" type="button">Play as human</button>
+  <button id="run" data-in="tripod human" type="button" aria-pressed="false">Run</button>
+  <button id="crouch" data-in="tripod" type="button" aria-pressed="false">Crouch</button>
+  <button id="up" data-in="probe" type="button">Up</button>
+  <button id="down" data-in="probe" type="button">Down</button>
+  <button id="lights" data-in="probe" type="button" aria-pressed="false">Lights</button>
+  <button id="grab" data-in="probe" type="button">Grab</button>
+  <button id="return" data-in="probe" type="button">Return</button>
+  <button id="duck" data-in="human" type="button">Hold to crouch</button>
+  <button id="jump" data-in="human" type="button">Jump</button>
+  <button id="astripod" data-in="human" type="button">Be the tripod</button>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

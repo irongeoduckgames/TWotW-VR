@@ -2,87 +2,127 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Tripod walker</title>
-<meta name="claude:search" content="A 3D third-person sandbox where you control a giant three-legged alien war machine in the style of War of the Worlds. Walk, run and crouch around a blank grid map with ramps, stairs, blocks and hills. The legs step procedurally onto whatever is underfoot. Heat rays burn people, crates and cars. A blue-lit probe on a long tentacle can be flown in first person to grab people, crates and cars. Captives go to a chamber to be harvested, and you can swap to play as a person on the ground. Works with keyboard and mouse, touch, or a VR headset.">
+<title>The War of the Worlds VR</title>
+<meta name="description" content="A co-op survival game for VR headsets, computers and phones. Hide, scavenge and hold out against the tripods.">
+<meta name="claude:search" content="A 3D multiplayer survival game based on The War of the Worlds, for VR headsets, computers and phones. Up to 8 players join by room code. Survivors search houses in a small town for food, water, medkits, grenades and flares while alien tripods come out of the ground, hunt them with heat rays and send a probe into buildings. Captives are caged and harvested unless they break out or destroy the tripod with a grenade. Hold out for several days and nights to win. One player can drive a tripod instead.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root { color-scheme: dark; }
+:root { color-scheme: dark; --ink: #f4f1ea; --dim: #c4beb2; --panel: #1b1a18e0; --hot: #d8473a; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #8e8a81; color: #f4f1ea; font: 16px/1.4 system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
-canvas { display: block; touch-action: none; cursor: grab; }
-canvas:active { cursor: grabbing; }
-#loading { position: fixed; inset: 0; display: grid; place-content: center; color: #26241f; }
-.keys { position: fixed; left: 16px; top: 16px; margin: 0; padding: 12px 16px; border-radius: 6px; background: #211f1ccc; display: grid; grid-template-columns: auto auto; gap: 4px 14px; font-size: 14px; pointer-events: none; }
-.keys dt { font-weight: 650; } .keys dd { margin: 0; }
-#buttons { position: fixed; right: 16px; bottom: 16px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 6px; background: #211f1ccc; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
-button:hover { background: #36332eee; }
-button[aria-pressed=true] { background: #f4f1ea; color: #211f1c; }
-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-#stick { position: fixed; left: 20px; bottom: 20px; width: 128px; height: 128px; border-radius: 50%; background: #211f1c80; border: 2px solid #f4f1ea66; display: none; place-items: center; touch-action: none; }
-#stick i { width: 52px; height: 52px; border-radius: 50%; background: #f4f1eacc; pointer-events: none; }
-[data-mode=tripod] [data-in]:not([data-in~=tripod]), [data-mode=probe] [data-in]:not([data-in~=probe]), [data-mode=human] [data-in]:not([data-in~=human]) { display: none; }
-#count { position: fixed; right: 16px; top: 16px; margin: 0; padding: 10px 14px; border-radius: 6px; background: #211f1ccc; }
-button:disabled { opacity: .5; cursor: default; }
-#duck, #up, #down, #fire { touch-action: none; }
-@media (hover: none) and (pointer: coarse) { #stick { display: grid; } .keys { display: none !important; } #count { right: auto; left: 16px; } #reset { position: fixed; top: 16px; right: 16px; } #credit { display: none; } #buttons { max-width: calc(100vw - 180px); } }
-#credit { position: fixed; left: 16px; bottom: 16px; max-width: 360px; margin: 0; font-size: 13px; color: #26241f; pointer-events: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #22211f; color: var(--ink); font: 16px/1.4 system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+canvas { display: block; touch-action: none; }
+[hidden] { display: none !important; }
+button, input, select { font: inherit; color: inherit; border: 0; border-radius: 6px; min-height: 46px; padding: 0 16px; background: #35322dee; }
+button { cursor: pointer; touch-action: manipulation; } button:hover { background: #4a463f; } button:disabled { opacity: .45; cursor: default; }
+button.main { background: var(--hot); font-weight: 650; } button.main:hover { background: #ea5a4c; }
+button[aria-pressed=true] { background: var(--ink); color: #1b1a18; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#loading { position: fixed; inset: 0; display: grid; place-content: center; background: #22211f; z-index: 9; }
+/* Menu */
+.sheet { position: fixed; inset: 0; overflow: auto; padding: clamp(20px, 5vw, 64px); background: linear-gradient(90deg, #12110fe8 0, #12110fb0 420px, #12110f00 760px); z-index: 4; }
+.sheet > div { width: min(400px, 100%); display: grid; gap: 14px; }
+h1 { font: 700 clamp(34px, 6vw, 54px)/1.02 Georgia, 'Times New Roman', serif; margin: 0 0 4px; text-wrap: balance; } h2 { font: 700 30px/1.1 Georgia, serif; margin: 0; }
+.sheet p { margin: 0; color: var(--dim); } .sheet label { display: grid; gap: 4px; font-size: 14px; color: var(--dim); } .sheet label > * { color: var(--ink); font-size: 16px; width: 100%; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .join { display: grid; grid-template-columns: 1fr auto; gap: 10px; } #code { text-transform: uppercase; letter-spacing: .14em; }
+#roomcode { font: 700 44px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; user-select: text; -webkit-user-select: text; } #people { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } #people li { display: flex; justify-content: space-between; padding: 9px 12px; background: #2a2824cc; border-radius: 6px; } #people small { color: var(--dim); font-size: 14px; }
+.sheet .error { color: #ffb0a4; } .sheet a { color: var(--ink); } .foot { font-size: 13px; }
+details { background: #2a2824cc; border-radius: 6px; padding: 12px 14px; } summary { cursor: pointer; } details dl { margin: 10px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 14px; } dt { font-weight: 650; } dd { margin: 0; color: var(--dim); }
+/* In play */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 2; } #hud button { pointer-events: auto; }
+body:not([data-state=play]) #hud { display: none; }
+#bars { position: absolute; left: 16px; bottom: 16px; width: 200px; display: grid; gap: 6px; } .bar { position: relative; height: 22px; border-radius: 4px; overflow: hidden; background: #1b1a18c0; font-size: 13px; line-height: 22px; padding-left: 8px; } .bar i { position: absolute; inset: 0; transform-origin: 0 50%; background: #6b675e; } .bar span { position: relative; } #bar-hp { background: #a33226; } #bar-food { background: #8a6a2c; } #bar-water { background: #2f6485; } .bar.low { outline: 2px solid #ff8a73; }
+#slots { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 6px; } #slots button { min-height: 52px; padding: 4px 10px; display: grid; justify-items: start; grid-template-columns: auto auto; gap: 0 8px; font-size: 13px; background: #1b1a18c0; } #slots button[aria-pressed=true] { background: var(--ink); color: #1b1a18; } #slots kbd { font: inherit; opacity: .65; } #slots b { justify-self: end; } #slots span { grid-column: 1 / -1; }
+#top { position: absolute; left: 16px; top: 16px; display: grid; gap: 8px; } #clock { background: #1b1a18c0; border-radius: 6px; padding: 8px 12px; width: fit-content; font-variant-numeric: tabular-nums; } #mates { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; } #mates li { background: #1b1a18a0; border-radius: 4px; padding: 4px 10px; display: flex; gap: 12px; justify-content: space-between; } #mates small { color: var(--dim); font-size: 13px; }
+#right { position: absolute; right: 16px; top: 16px; display: flex; gap: 8px; }
+#middle { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); width: min(640px, 90vw); text-align: center; text-shadow: 0 1px 4px #000c, 0 0 14px #0008; } #message { font-size: 21px; font-weight: 600; min-height: 1.4em; text-wrap: balance; }
+#eye { width: 200px; margin: 10px auto 0; height: 8px; border-radius: 4px; background: #000a; opacity: 0; position: relative; } #eye i { position: absolute; inset: 0; transform-origin: 0 50%; background: #ffd98a; border-radius: 4px; } #eye.seen i { background: #ff5a3c; } #eyetext { position: absolute; top: 10px; left: -40px; right: -40px; font-size: 14px; }
+#lower { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); text-align: center; text-shadow: 0 1px 4px #000c; width: min(560px, 90vw); } .hold { height: 8px; width: 220px; margin: 8px auto 0; background: #000a; border-radius: 4px; overflow: hidden; visibility: hidden; } #hold { height: 100%; background: #fff; transform-origin: 0 50%; }
+#dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fffc; box-shadow: 0 0 2px #000; }
+#hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, #a01408 130%); }
+#pads { position: absolute; right: 16px; bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; max-width: min(360px, 60vw); }
+#stick { position: absolute; left: 18px; bottom: 128px; width: 124px; height: 124px; border-radius: 50%; background: #1b1a1880; border: 2px solid #f4f1ea66; display: none; place-items: center; touch-action: none; pointer-events: auto; } #stick i { width: 50px; height: 50px; border-radius: 50%; background: #f4f1eacc; pointer-events: none; }
+#pads button { touch-action: none; background: #1b1a18c0; } #pads button[aria-pressed=true] { background: var(--ink); }
+[data-mode=human] [data-in]:not([data-in~=human]), [data-mode=tripod] [data-in]:not([data-in~=tripod]), [data-mode=probe] [data-in]:not([data-in~=probe]), [data-mode=watch] [data-in]:not([data-in~=watch]) { display: none !important; }
+@media (hover: hover) and (pointer: fine) { #pads .touch { display: none; } }
+@media (hover: none) and (pointer: coarse) { #stick { display: grid; } #bars { width: 124px; } #slots { bottom: auto; top: 70px; right: 16px; left: auto; transform: none; display: grid; } #slots button { min-height: 40px; } #slots button:disabled, #slots kbd { display: none; } #lower { bottom: 200px; } #keys { display: none; } }
+@media (max-width: 760px) and (hover: hover) { #slots { bottom: 128px; } #lower { bottom: 196px; } }
 </style>
 <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
 </head>
-<body data-mode="tripod">
+<body data-state="menu" data-mode="watch">
 <div id="view"></div>
-<p id="loading">Loading the tripod</p>
-<dl class="keys" data-in="tripod">
-  <dt>W A S D</dt><dd>Walk</dd>
-  <dt>Shift</dt><dd>Run</dd>
-  <dt>C or Space</dt><dd>Crouch / stand</dd>
-  <dt>G or right click</dt><dd>Heat rays, at the mouse</dd>
-  <dt>F</dt><dd>Launch probe</dd>
-  <dt>H</dt><dd>Harvest a captive</dd>
-  <dt>P</dt><dd>Play as a human</dd>
-  <dt>Drag, Q / E</dt><dd>Look around</dd>
-  <dt>Scroll</dt><dd>Zoom</dd>
-  <dt>R</dt><dd>Reset</dd>
-</dl>
-<dl class="keys" data-in="probe">
-  <dt>W A S D</dt><dd>Fly</dd>
-  <dt>Space / C</dt><dd>Up / down</dd>
-  <dt>G</dt><dd>Grab / let go</dd>
-  <dt>L</dt><dd>Lights</dd>
-  <dt>F</dt><dd>Return to tripod</dd>
-  <dt>Drag, Q / E</dt><dd>Look around</dd>
-</dl>
-<dl class="keys" data-in="human">
-  <dt>W A S D</dt><dd>Walk</dd>
-  <dt>Shift</dt><dd>Run</dd>
-  <dt>Space</dt><dd>Jump</dd>
-  <dt>Hold C</dt><dd>Crouch</dd>
-  <dt>P</dt><dd>Back to the tripod</dd>
-  <dt>Drag, Q / E</dt><dd>Look around</dd>
-  <dt>R</dt><dd>Reset</dd>
-</dl>
-<p id="count" data-in="tripod">Chamber: 0 of 8</p>
-<p id="credit" data-in="tripod">Tripod based on “Tripod 2005 Remake” by rwarxdbiches, people use “Prisma 3D default human rig” by blackGuy (both CC BY 4.0)</p>
-<div id="stick" role="application" aria-label="Walk"><i></i></div>
-<div id="buttons">
-  <button id="vr" type="button" hidden>Enter VR</button>
-  <button id="reset" data-in="tripod human" type="button">Reset</button>
-  <button id="fire" data-in="tripod" type="button">Hold to fire</button>
-  <button id="launch" data-in="tripod" type="button">Probe</button>
-  <button id="harvest" data-in="tripod" type="button" disabled>Harvest</button>
-  <button id="ashuman" data-in="tripod" type="button">Play as human</button>
-  <button id="run" data-in="tripod human" type="button" aria-pressed="false">Run</button>
-  <button id="crouch" data-in="tripod" type="button" aria-pressed="false">Crouch</button>
-  <button id="up" data-in="probe" type="button">Up</button>
-  <button id="down" data-in="probe" type="button">Down</button>
-  <button id="lights" data-in="probe" type="button" aria-pressed="false">Lights</button>
-  <button id="grab" data-in="probe" type="button">Grab</button>
-  <button id="return" data-in="probe" type="button">Return</button>
-  <button id="duck" data-in="human" type="button">Hold to crouch</button>
-  <button id="jump" data-in="human" type="button">Jump</button>
-  <button id="astripod" data-in="human" type="button">Be the tripod</button>
+<p id="loading">Building the town</p>
+
+<main id="menu" class="sheet"><div>
+  <h1>The War of the Worlds</h1>
+  <p>Search the town, stay out of sight and hold out until our air kills them. Play alone or with up to 7 friends.</p>
+  <label>Your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+  <div class="row">
+    <label>Length <select id="days"><option value="2">2 days (9 min)</option><option value="3" selected>3 days (14 min)</option><option value="5">5 days (23 min)</option></select></label>
+    <label>Difficulty <select id="level"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>
+  </div>
+  <label>Play as <select id="role"><option value="survivor" selected>Survivor</option><option value="tripod">Tripod</option></select></label>
+  <button id="solo" class="main" type="button">Play alone</button>
+  <button id="host" type="button">Host a game</button>
+  <form id="joinform" class="join"><input id="code" placeholder="Room code" aria-label="Room code" maxlength="8" autocomplete="off" spellcheck="false"><button type="submit">Join</button></form>
+  <p id="problem" class="error" role="alert" hidden></p>
+  <details><summary>How to play</summary>
+    <p style="margin-top:10px">Houses hold food, water and medkits. Army posts and barns hold grenades and axes. You are hard to see indoors, crouched, or in a bush, and easy to see with a torch at night. When the heat ray starts, run sideways. If a probe catches a friend, hit it with an axe. If you are caged, use a grenade, or hold the take button to break out. The dead come back at dawn if anyone is still standing.</p>
+    <dl><dt>W A S D</dt><dd>Walk</dd><dt>Shift, Space, C</dt><dd>Run, jump, crouch</dd><dt>E</dt><dd>Take, help up, break out</dd><dt>Click</dt><dd>Use what you hold</dd><dt>1 to 6, scroll</dt><dd>Choose an item</dd><dt>F, V</dt><dd>Torch, first person</dd></dl>
+    <dl><dt>VR</dt><dd>Left stick walks, hold it in to run. Right grip takes, right trigger uses. To throw, swing your arm and let go of the trigger. A jumps, B next item, X torch.</dd></dl>
+  </details>
+  <p class="foot">Multiplayer uses the free PeerJS service to connect players directly, so players' browsers can see each other's IP addresses. Play with people you trust.</p>
+  <p class="foot"><a href="./sandbox.html">Open the test map</a>. Tripod based on “Tripod 2005 Remake” by rwarxdbiches, people use “Prisma 3D default human rig” by blackGuy (both CC BY 4.0).</p>
+</div></main>
+
+<section id="lobby" class="sheet" hidden><div>
+  <h2 id="lobbytitle">Waiting to start</h2>
+  <div><p>Room code</p><div id="roomcode"></div></div>
+  <button id="copy" type="button">Copy invite link</button>
+  <ul id="people"></ul>
+  <p id="lobbynote"></p>
+  <button id="begin" class="main" type="button">Start</button>
+  <button id="leave" type="button">Leave</button>
+</div></section>
+
+<section id="over" class="sheet" hidden><div>
+  <h2 id="overtitle"></h2><p id="overtext"></p>
+  <button id="again" class="main" type="button">Play again</button>
+  <button id="quit" type="button">Main menu</button>
+</div></section>
+
+<div id="hud">
+  <div id="hurt"></div><div id="dot" data-in="human"></div>
+  <div id="top"><div id="clock"></div><ul id="mates"></ul></div>
+  <div id="middle"><div id="message" role="status"></div><div id="eye"><i></i><div id="eyetext"></div></div></div>
+  <div id="lower"><div id="prompt"></div><div class="hold"><div id="hold"></div></div></div>
+  <div id="bars" data-in="human">
+    <div class="bar" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i id="bar-hp"></i><span>Health</span></div>
+    <div class="bar" role="meter" aria-label="Food" aria-valuemin="0" aria-valuemax="100"><i id="bar-food"></i><span>Food</span></div>
+    <div class="bar" role="meter" aria-label="Water" aria-valuemin="0" aria-valuemax="100"><i id="bar-water"></i><span>Water</span></div>
+    <div class="bar" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><i id="bar-stam"></i><span>Stamina</span></div>
+  </div>
+  <div id="slots" data-in="human"></div>
+  <div id="stick" role="application" aria-label="Move" data-in="human tripod probe"><i></i></div>
+  <div id="right"><button id="mute" type="button" aria-pressed="false">Mute</button><button id="exit" type="button">Leave</button></div>
+  <div id="pads">
+    <button class="touch" data-in="human" data-key="KeyE" type="button">Take</button>
+    <button class="touch" data-in="human" data-tap="use" type="button">Use</button>
+    <button class="touch" data-in="human" data-tap="jump" type="button">Jump</button>
+    <button class="touch" data-in="human tripod" data-tap="run" type="button" aria-pressed="false">Run</button>
+    <button class="touch" data-in="human tripod" data-tap="crouch" type="button" aria-pressed="false">Crouch</button>
+    <button class="touch" data-in="human" data-tap="torch" type="button">Torch</button>
+    <button data-in="tripod" data-key="KeyG" type="button">Hold to fire (G)</button>
+    <button data-in="tripod" data-tap="probe" type="button">Probe (F)</button>
+    <button data-in="tripod" data-tap="harvest" type="button">Harvest (H)</button>
+    <button class="touch" data-in="probe" data-key="Space" type="button">Up</button>
+    <button class="touch" data-in="probe" data-key="KeyC" type="button">Down</button>
+    <button data-in="probe" data-tap="grab" type="button">Grab (G)</button>
+    <button data-in="probe" data-tap="torch" type="button">Lights (L)</button>
+    <button data-in="probe" data-tap="probe" type="button">Return (F)</button>
+  </div>
 </div>
-<script type="module" src="./src/main.js"></script>
+<button id="vr" type="button" hidden style="position:fixed;right:16px;top:74px;z-index:5">Enter VR</button>
+<script type="module" src="./src/game/main.js"></script>
 </body>
 </html>
