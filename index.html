@@ -21,7 +21,7 @@ button[aria-pressed=true] { background: var(--ink); color: #1b1a18; }
 /* Menu */
 .sheet { position: fixed; inset: 0; overflow: auto; padding: clamp(20px, 5vw, 64px); background: linear-gradient(90deg, #12110fe8 0, #12110fb0 420px, #12110f00 760px); z-index: 4; }
 .sheet > div { width: min(400px, 100%); display: grid; gap: 14px; }
-h1 { font: 700 clamp(34px, 6vw, 54px)/1.02 Georgia, 'Times New Roman', serif; margin: 0 0 4px; text-wrap: balance; } h2 { font: 700 30px/1.1 Georgia, serif; margin: 0; }
+h1 { font: 700 clamp(30px, 5vw, 38px)/1.05 Georgia, 'Times New Roman', serif; margin: 0 0 4px; text-wrap: balance; } h2 { font: 700 30px/1.1 Georgia, serif; margin: 0; }
 .sheet p { margin: 0; color: var(--dim); } .sheet label { display: grid; gap: 4px; font-size: 14px; color: var(--dim); } .sheet label.check { grid-template-columns: 22px auto; align-items: center; gap: 10px; min-height: 40px; font-size: 16px; color: var(--ink); } .sheet label.check[hidden] { display: none; } .sheet label.check input { width: 22px; height: 22px; accent-color: #d8483b; } .sheet label:not(.check) > * { color: var(--ink); font-size: 16px; width: 100%; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .join { display: grid; grid-template-columns: 1fr auto; gap: 10px; } #code { text-transform: uppercase; letter-spacing: .14em; }
 #roomcode { font: 700 44px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; user-select: text; -webkit-user-select: text; } #people { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } #people li { display: flex; justify-content: space-between; padding: 9px 12px; background: #2a2824cc; border-radius: 6px; } #people small { color: var(--dim); font-size: 14px; }
@@ -56,17 +56,17 @@ body:not([data-state=play]) #hud { display: none; }
 <main id="menu" class="sheet"><div>
   <h1>The War of the Worlds</h1>
   <p>Search the town, stay out of sight and hold out until our air kills them. Play alone or with up to 7 friends.</p>
-  <label>Your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+  <p id="problem" class="error" role="alert" hidden></p>
+  <div class="row" id="names"><label>Your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+    <label>Play as <select id="role"><option value="survivor" selected>Survivor</option><option value="tripod">Tripod</option></select></label></div>
   <div class="row">
     <label>Length <select id="days"><option value="2">2 days (9 min)</option><option value="3" selected>3 days (14 min)</option><option value="5">5 days (23 min)</option></select></label>
     <label>Difficulty <select id="level"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>
   </div>
   <label id="seatedrow" class="check" hidden><input id="seated" type="checkbox"> Play VR seated</label>
-  <label>Play as <select id="role"><option value="survivor" selected>Survivor</option><option value="tripod">Tripod</option></select></label>
   <button id="solo" class="main" type="button">Play alone</button>
   <button id="host" type="button">Host a game</button>
   <form id="joinform" class="join"><input id="code" placeholder="Room code" aria-label="Room code" maxlength="8" autocomplete="off" spellcheck="false"><button type="submit">Join</button></form>
-  <p id="problem" class="error" role="alert" hidden></p>
   <details><summary>How to play</summary>
     <p style="margin-top:10px">Houses hold food, water and medkits. Army posts and barns hold grenades and axes. You are hard to see indoors, crouched, or in a bush, and easy to see with a torch at night. When the heat ray starts, run sideways. If a probe catches a friend, hit it with an axe. If you are caged, use a grenade, or hold the take button to break out. The dead come back at dawn if anyone is still standing.</p>
     <dl><dt>W A S D</dt><dd>Walk</dd><dt>Shift, Space, C</dt><dd>Run, jump, crouch</dd><dt>E</dt><dd>Take, help up, break out</dd><dt>Click</dt><dd>Use what you hold</dd><dt>1 to 6, scroll</dt><dd>Choose an item</dd><dt>F, V</dt><dd>Torch, first person</dd></dl>
@@ -124,6 +124,11 @@ body:not([data-state=play]) #hud { display: none; }
   </div>
 </div>
 <button id="vr" type="button" hidden style="position:fixed;right:16px;top:74px;z-index:5">Enter VR</button>
+<script>
+// If the game cannot start (often an old copy of a file kept by the browser), say so and offer a clean reload
+(() => { let said = false; const fail = why => { const l = document.getElementById('loading'); if (!l || said) return; said = true; l.textContent = 'The game did not start. ' + why; const b = document.createElement('button'); b.className = 'main'; b.textContent = 'Reload everything'; b.style.marginTop = '16px'; b.onclick = async () => { b.disabled = true; await Promise.allSettled([location.href, ...performance.getEntriesByType('resource').map(r => r.name)].filter(u => u.startsWith(location.origin)).map(u => fetch(u, { cache: 'reload' }))); location.reload(); }; l.append(b); };
+  addEventListener('error', e => fail(e.message || 'A file could not be loaded.'), true); addEventListener('unhandledrejection', e => fail(e.reason?.message || '')); setTimeout(() => fail('It is taking a long time.'), 45000); })();
+</script>
 <script type="module" src="./src/game/main.js"></script>
 </body>
 </html>

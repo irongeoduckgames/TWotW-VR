@@ -1,6 +1,6 @@
 // Rooms. One player's browser hosts the game and the others connect straight to it (WebRTC, through PeerJS).
 // The PeerJS service is only used to find each other by room code; the game itself has no server.
-const PREFIX = 'twotw-vr-', LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ';
+const PREFIX = 'twotw-vr-'; export const LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ';
 export const VERSION = 1, MAX = 8;
 
 function loadPeer() {
@@ -8,11 +8,12 @@ function loadPeer() {
   return new Promise((ok, no) => { const s = document.createElement('script'); s.src = './lib/peerjs.min.js'; s.onload = ok; s.onerror = () => no(new Error('load')); document.head.append(s); });
 }
 // ?signal=localhost:9000 uses another PeerJS server, for testing
-const options = () => { const s = new URLSearchParams(location.search).get('signal'); if (!s) return {}; const [host, port] = s.split(':'); return { host, port: +port || 443, path: '/', secure: !/^(localhost|127\.)/.test(host), ...(/^(localhost|127\.)/.test(host) ? { config: { iceServers: [] } } : {}) }; };
+const options = () => { const s = new URLSearchParams(location.search).get('signal'); if (!s) return { config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] } }; const [host, port] = s.split(':'); return { host, port: +port || 443, path: '/', secure: !/^(localhost|127\.)/.test(host), ...(/^(localhost|127\.)/.test(host) ? { config: { iceServers: [] } } : {}) }; };
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), n => LETTERS[n % LETTERS.length]).join('');
 export const cleanCode = s => s.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
 
-const REASONS = { 'peer-unavailable': 'No game with that code. Check the code, and that the host is still playing.', network: 'The connection service could not be reached. Check your internet connection.', 'server-error': 'The connection service is not answering. Try again in a minute.', 'socket-error': 'The connection service could not be reached.', 'browser-incompatible': 'This browser does not support multiplayer.', load: 'Multiplayer could not be loaded. Reload the page.' };
+const BLOCKED = 'Could not get through to the host. Ask them to keep the game open on their screen, then try again. If it still fails, one of your networks is blocking direct connections: try another one, such as a phone hotspot.';
+const REASONS = { timeout: BLOCKED, 'negotiation-failed': BLOCKED, webrtc: BLOCKED, 'peer-unavailable': 'No game with that code. Check the code, and that the host is still playing.', network: 'The connection service could not be reached. Check your internet connection.', 'server-error': 'The connection service is not answering. Try again in a minute.', 'socket-error': 'The connection service could not be reached.', 'browser-incompatible': 'This browser does not support multiplayer.', load: 'Multiplayer could not be loaded. Reload the page.' };
 export const explain = e => REASONS[e?.type] ?? REASONS[e?.message] ?? 'Could not connect. Try again.';
 
 // on: { join(id), leave(id), message(id, data), lost() }
@@ -32,8 +33,7 @@ export async function host(on) {
       const end = () => { if (id && links.get(id) === c) { links.delete(id); on.leave(id); } };
       c.on('data', d => { if (!id || !d || typeof d !== 'object') return; c.seen = performance.now(); if (d.k !== 'p') on.message(id, d); }); c.on('close', end); c.on('error', end);
     });
-    peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000); }); // lets later players find the room
-    const watch = setInterval(() => { for (const [id, c] of links) if (performance.now() - c.seen > 20000) { links.delete(id); c.close(); on.leave(id); } else if (c.open) c.send({ k: 'p' }); }, 3000);
+    const watch = setInterval(() => { if (peer.disconnected && !peer.destroyed) peer.reconnect(); /* so that later players can find the room */ for (const [id, c] of links) if (performance.now() - c.seen > 20000) { links.delete(id); c.close(); on.leave(id); } else if (c.open) c.send({ k: 'p' }); }, 3000);
     return {
       host: true, code, send: (id, d) => { const c = links.get(id); if (c?.open) c.send(d); },
       // Skip position updates for anyone whose connection is backed up
@@ -44,12 +44,15 @@ export async function host(on) {
 }
 
 export async function join(code, on) {
+  try { return await attempt(code, on); } catch (e) { if (e?.message !== 'timeout' && !['negotiation-failed', 'webrtc'].includes(e?.type) || e.type === 'network') throw e; return attempt(code, on); }
+}
+async function attempt(code, on) {
   await loadPeer();
   const peer = new window.Peer(options());
   try {
     await opened(peer);
     const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
-    await new Promise((ok, no) => { c.on('open', ok); c.on('error', no); peer.on('error', no); setTimeout(() => no(new Error('timeout')), 15000); });
+    await new Promise((ok, no) => { c.on('open', ok); c.on('error', no); peer.on('error', no); setTimeout(() => no(new Error('timeout')), 13000); });
     let seen = performance.now(), over = false; const end = () => { if (over) return; over = true; clearInterval(watch); peer.destroy(); on.lost(); };
     const watch = setInterval(() => { if (performance.now() - seen > 20000) end(); else if (c.open) c.send({ k: 'p' }); }, 3000); // a small sign of life, both ways
     c.on('data', d => { seen = performance.now(); if (d && typeof d === 'object' && d.k !== 'p') on.message(0, d); }); c.on('close', end);

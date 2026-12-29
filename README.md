@@ -14,7 +14,7 @@ VR and multiplayer need an `https://` page (such as GitHub Pages) or `localhost`
 
 ## Play with friends
 
-One player presses **Host a game** and shares the invite link or the 5-letter code. The others open the link or type the code. In a headset, join or host first, then press **Enter VR**. Friends can also join after the game has started.
+One player presses **Host a game** and shares the invite link or the 5-letter code. The others open the link or type the code. In a headset you can do this before pressing **Enter VR**, or in the VR menu: B hosts, Y lets you spell a code with the left stick, A joins. Friends can also join after the game has started.
 
 The host's browser runs the game, so it ends if the host leaves. Browsers find each other through the free [PeerJS](https://peerjs.com) service and then connect directly, which means players' browsers can see each other's IP addresses. Some strict networks block direct connections.
 

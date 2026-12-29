@@ -34,9 +34,17 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   rig.add(card);
 
   let session = null, before = null, held = {};
-  const buttons = {}, recentre = new THREE.Vector3(); let settling = 0;
-  // Make wherever the head is now the player's normal position, once the headset has reported it
-  function settle() { settling = 3; }
+  const buttons = {}, recentre = new THREE.Vector3(), at = new THREE.Vector3(); let settling = 0, tracked = false, seenAt = 0;
+  // Make wherever the head is now the player's normal position. A headset may need a while before it reports a real one.
+  function settle() { settling = 12; }
+  function track() {
+    const now = performance.now(), dt = (now - seenAt) / 1000; seenAt = now;
+    const pose = xr.getFrame()?.getViewerPose(xr.getReferenceSpace()); if (!pose) { tracked = false; return; }
+    const p = pose.transform.position, x = at.x, y = at.y, z = at.z; at.set(p.x, p.y, p.z);
+    // No head moves this far in one frame: tracking has started, or the player pressed the headset's recentre button
+    if (!tracked || Math.hypot(p.x - x, p.y - y, p.z - z) > Math.max(.35, 4 * dt)) settle(); tracked = true;
+    if (settling) { if (mode !== 'tripod') recentre.copy(at); if (!pose.emulatedPosition) settling--; }
+  }
 
   button.addEventListener('click', async () => {
     if (session) return session.end();
@@ -59,7 +67,7 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
     rig.add(camera);
     xr.setFoveation(1);
     shadowSize(1024); // lighter work for standalone headsets
-    vr.active = true; held = {}; button.textContent = 'Exit VR';
+    vr.active = true; held = {}; at.set(0, 0, 0); tracked = false; button.textContent = 'Exit VR';
     setMode(mode);
     onStart();
   }
@@ -76,7 +84,7 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
     scene.fog.near = before.fogNear / k; scene.fog.far = before.fogFar / k;
     spots.forEach((l, i) => { l.distance = before.dist[i] / k; });
     // The view starts exactly at the player's eyes, wherever they are sitting or standing
-    if (life) recentre.copy(camera.position); else recentre.set(0, 0, 0);
+    if (life) recentre.copy(at); else recentre.set(0, 0, 0);
   }
   // Replace the card's text: pairs of [label, value]
   function setRows(r) { rows = r; card.userData.draw(mode, count, rows); }
@@ -87,9 +95,10 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   // y is how much lower the head is than at the start, for crouching.
   // grow: if the player has got up from a chair, take the new height as normal.
   function absorb(out, grow) {
-    if (grow && camera.position.y > recentre.y + .12) recentre.y += (camera.position.y - .1 - recentre.y) * .06;
-    out.copy(camera.position).sub(recentre); const low = Math.max(0, -out.y);
-    recentre.x = camera.position.x; recentre.z = camera.position.z;
+    if (grow && at.y > recentre.y + .12) recentre.y += (at.y - .1 - recentre.y) * .06;
+    recentre.y = Math.min(recentre.y, at.y + 1.2); // the eyes never go below the floor
+    out.copy(at).sub(recentre); const low = Math.max(0, -out.y);
+    recentre.x = at.x; recentre.z = at.z;
     out.y = 0; out.applyEuler(rig.rotation); out.y = low; return out;
   }
   function shadowSize(n) { sun.shadow.mapSize.set(n, n); sun.shadow.map?.dispose(); sun.shadow.map = null; }
@@ -115,7 +124,7 @@ export function setupVR({ renderer, scene, camera, sun, spots, button, onPress, 
   // Read the controllers once per frame. view is the shared camera state from main.js.
   function poll(dt, view) {
     if (!session) return;
-    if (settling && xr.isPresenting && !--settling && mode !== 'tripod') recentre.copy(camera.position);
+    track();
     vr.move.set(0, 0); vr.lift = 0; vr.run = false; vr.fire = [false, false]; let pulled = false;
     for (const k of ['launch', 'ax', 'by', 'grab', 'harvest', 'swap']) buttons[k] = false;
     for (const src of session.inputSources) {
